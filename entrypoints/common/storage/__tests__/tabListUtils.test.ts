@@ -1763,6 +1763,65 @@ describe('TabListUtils', () => {
   // tabMoveThrough
   // ==========================================================================
   describe('tabMoveThrough', () => {
+    it('回收站恢复出同 ID 标签组时，移动实际来源分类中的当前标签页', async () => {
+      const restored = makeTab('https://restored.test');
+      const selected = makeTab('https://selected.test');
+      const source = makeGroup({ groupId: 'same-group', tabList: [selected] });
+      const earlier = makeGroup({ groupId: source.groupId, tabList: [restored] });
+      const target = makeGroup({ groupId: 'target' });
+      setupTagList([
+        stagingTag([earlier]),
+        makeTag({ tagId: 'actual-source', groupList: [source] }),
+        makeTag({ tagId: 'destination', groupList: [target] }),
+      ]);
+
+      await expect(
+        utils.tabMoveThrough({
+          sourceTagId: 'actual-source',
+          sourceGroupId: source.groupId,
+          targetTagId: 'destination',
+          targetGroupId: target.groupId,
+          tabs: [{ ...selected, title: 'Old title' }, makeTab('https://deleted.test')],
+        }),
+      ).resolves.toBe(true);
+
+      expect(earlier.tabList).toEqual([restored]);
+      expect(source.tabList).toEqual([]);
+      expect(target.tabList).toEqual([selected]);
+    });
+
+    it.each(['deleted', 'moved'])(
+      '目标组已失效（%s）时保留源标签页且不写入',
+      async targetStatus => {
+        const selected = makeTab('https://selected.test');
+        const existing = makeTab('https://existing.test');
+        const source = makeGroup({ groupId: 'source', tabList: [selected] });
+        const replacement = makeGroup({ groupId: 'replacement', tabList: [existing] });
+        const target = makeGroup({ groupId: 'target-group' });
+        setupTagList([
+          stagingTag([source]),
+          makeTag({ tagId: 'target-tag', groupList: [replacement] }),
+          makeTag({
+            tagId: 'other-tag',
+            groupList: targetStatus === 'moved' ? [target] : [],
+          }),
+        ]);
+
+        const moved = await utils.tabMoveThrough({
+          sourceGroupId: source.groupId,
+          targetTagId: 'target-tag',
+          targetGroupId: target.groupId,
+          tabs: [selected],
+        });
+
+        expect(source.tabList).toEqual([selected]);
+        expect(replacement.tabList).toEqual([existing]);
+        expect(target.tabList).toEqual([]);
+        expect(setTagListSpy).not.toHaveBeenCalled();
+        expect(moved).toBe(false);
+      },
+    );
+
     it('移动标签页到另一个标签组', async () => {
       const list = [
         makeTag({
@@ -1897,6 +1956,188 @@ describe('TabListUtils', () => {
       });
       expect(list[0].groupList).toHaveLength(0);
     });
+  });
+
+  describe('批量移动标签页', () => {
+    let persisted: TagItem[];
+    const getItem = vi.mocked(storage.getItem);
+    const setItem = vi.mocked(storage.setItem);
+
+    beforeEach(() => {
+      persisted = [stagingTag()];
+      getItem.mockReset().mockImplementation(async () => structuredClone(persisted));
+      setItem.mockReset().mockImplementation(async (_key, value) => {
+        persisted = structuredClone(value as TagItem[]);
+      });
+    });
+
+    afterEach(() => {
+      getItem.mockReset().mockResolvedValue(null);
+      setItem.mockReset().mockResolvedValue(undefined);
+    });
+
+    it('跨组移动时保留未选择和锁定的标签页，并按设置清理已移空的源组', async () => {
+      const first = makeTab('https://first.test');
+      const second = makeTab('https://second.test');
+      const unselected = makeTab('https://unselected.test');
+      const locked = makeTab('https://locked.test');
+      const existing = makeTab('https://existing.test');
+      const source = stagingTag([
+        makeGroup({ groupId: 'first', tabList: [first] }),
+        makeGroup({ groupId: 'second', tabList: [second, unselected] }),
+        makeGroup({ groupId: 'locked', tabList: [locked], isLocked: true }),
+      ]);
+      const target = makeGroup({ groupId: 'target-group', tabList: [existing] });
+      persisted = [source, makeTag({ tagId: 'target', groupList: [target] })];
+      const settings = { ...defaultSettings, deleteUnlockedEmptyGroup: true };
+      vi.mocked(Store.settingsUtils.getSettings).mockResolvedValue(settings);
+
+      const result = await utils.tabsMoveThrough({
+        tabs: [
+          { tabId: first.tabId, groupId: 'first' },
+          { tabId: second.tabId, groupId: 'second' },
+          { tabId: locked.tabId, groupId: 'locked' },
+        ],
+        targetTagId: 'target',
+        targetGroupId: 'target-group',
+      });
+
+      expect(result.processedTabIds).toEqual([first.tabId, second.tabId]);
+      expect(
+        persisted[0].groupList.map(({ groupId, tabList }) => [groupId, tabList]),
+      ).toEqual([
+        ['second', [unselected]],
+        ['locked', [locked]],
+      ]);
+      expect(persisted[1].groupList[0].tabList).toEqual([existing, first, second]);
+      expect(setItem).toHaveBeenCalledTimes(1);
+      expect(utils.tagList).toEqual(persisted);
+    });
+
+    it('复制时保留源条目，为复制项生成新 ID 并按 URL 去重', async () => {
+      const tab = makeTab('https://duplicate.test');
+      const duplicate = { ...tab, tabId: 'existing-duplicate' };
+      const existing = makeTab('https://existing.test');
+      const source = makeGroup({ groupId: 'source-group', tabList: [tab] });
+      const target = makeGroup({
+        groupId: 'target-group',
+        tabList: [duplicate, existing],
+      });
+      persisted = [
+        stagingTag([source]),
+        makeTag({ tagId: 'target', groupList: [target] }),
+      ];
+      vi.mocked(Store.settingsUtils.getSettings).mockResolvedValue({
+        ...defaultSettings,
+        tabInsertPosition: 'top',
+      });
+
+      const result = await utils.tabsMoveThrough({
+        tabs: [{ tabId: tab.tabId, groupId: 'source-group' }],
+        targetTagId: 'target',
+        targetGroupId: 'target-group',
+        isCopy: true,
+        autoMerge: true,
+      });
+
+      expect(result.processedTabIds).toEqual([tab.tabId]);
+      expect(persisted[0].groupList[0].tabList).toEqual([tab]);
+      const targetTabs = persisted[1].groupList[0].tabList;
+      expect(targetTabs.map(item => item.url)).toEqual([tab.url, existing.url]);
+      expect(targetTabs[0].tabId).not.toBe(tab.tabId);
+      expect(targetTabs[0].tabId).not.toBe(duplicate.tabId);
+      expect(targetTabs[1]).toEqual(existing);
+    });
+
+    it.each(['分类', '标签组'])(
+      '允许移入锁定%s，合并重复项时保留目标原有标签页',
+      async locked => {
+        const duplicate = makeTab('https://duplicate.test');
+        const added = makeTab('https://added.test');
+        const existing = [
+          { ...duplicate, tabId: 'existing-first' },
+          { ...duplicate, tabId: 'existing-second' },
+        ];
+        const source = makeGroup({
+          groupId: 'source-group',
+          tabList: [duplicate, added],
+        });
+        const target = makeGroup({
+          groupId: 'target-group',
+          isLocked: locked === '标签组',
+          tabList: existing,
+        });
+        persisted = [
+          stagingTag([source]),
+          makeTag({
+            tagId: 'target',
+            isLocked: locked === '分类',
+            groupList: [target],
+          }),
+        ];
+        vi.mocked(Store.settingsUtils.getSettings).mockResolvedValue({
+          ...defaultSettings,
+          tabInsertPosition: 'top',
+        });
+
+        await expect(
+          utils.tabsMoveThrough({
+            tabs: source.tabList.map(({ tabId }) => ({ tabId, groupId: source.groupId })),
+            targetTagId: 'target',
+            targetGroupId: 'target-group',
+            autoMerge: true,
+          }),
+        ).resolves.toEqual({ processedTabIds: [duplicate.tabId, added.tabId] });
+        expect(persisted[0].groupList[0].tabList).toEqual([]);
+        expect(persisted[1].groupList[0].tabList).toEqual([added, ...existing]);
+      },
+    );
+
+    it('目标组已删除时保留源条目且不写入', async () => {
+      const request = setupMove();
+      persisted[1].groupList = [];
+      const before = structuredClone(persisted);
+
+      await expect(utils.tabsMoveThrough(request)).resolves.toEqual({
+        processedTabIds: [],
+      });
+
+      expect(persisted).toEqual(before);
+      expect(setItem).not.toHaveBeenCalled();
+    });
+
+    function setupMove() {
+      const tab = makeTab('https://source.test');
+      persisted = [
+        stagingTag([makeGroup({ groupId: 'source-group', tabList: [tab] })]),
+        makeTag({ tagId: 'target', groupList: [makeGroup({ groupId: 'target-group' })] }),
+      ];
+      return {
+        tabs: [{ tabId: tab.tabId, groupId: 'source-group' }],
+        targetTagId: 'target',
+        targetGroupId: 'target-group',
+      };
+    }
+
+    it.each(['settings', 'storage'])(
+      '移动失败（%s）时缓存和存储保留源条目',
+      async channel => {
+        const request = setupMove();
+        const before = structuredClone(persisted);
+        await utils.getTagList();
+        const failure = new Error(channel);
+        if (channel === 'settings') {
+          vi.mocked(Store.settingsUtils.getSettings).mockRejectedValueOnce(failure);
+        } else {
+          setItem.mockRejectedValueOnce(failure);
+        }
+
+        await expect(utils.tabsMoveThrough(request)).rejects.toBe(failure);
+
+        expect(persisted).toEqual(before);
+        expect(utils.tagList).toEqual(before);
+      },
+    );
   });
 
   // ==========================================================================

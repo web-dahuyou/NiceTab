@@ -463,7 +463,8 @@ function TabGroup({
         label: $fmt(actionMap['moveTo'].labelKey),
         icon: <SendOutlined />,
         disabled: tagLocked || isLocked,
-        onClick: () => openMoveToModal?.({ groupId, tabs: selectedTabs }),
+        onClick: () =>
+          openMoveToModal?.({ sourceTagId: tagId, groupId, tabs: selectedTabs }),
       },
       {
         key: 'copyLinks',

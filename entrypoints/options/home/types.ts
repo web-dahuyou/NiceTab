@@ -1,7 +1,7 @@
 import type { TreeDataNode } from 'antd';
 
 import type { OpenMode } from '~/entrypoints/common/openUtils';
-import { TagItem, GroupItem, TabItem } from '~/entrypoints/types';
+import type { TagItem, GroupItem, TabItem, TabMoveSource } from '~/entrypoints/types';
 import type { DragData } from '~/entrypoints/common/components/DndComponent';
 
 export type TreeDataNodeTabGroup = TreeDataNode & {
@@ -48,7 +48,10 @@ export interface MoveDataProps {
   groupIds?: string[];
   tagId?: string;
   groupId?: string;
+  sourceTagId?: string;
   tabs?: TabItem[];
+  // 全局搜索多选的标签页，可来自不同标签组，需携带来源 groupId
+  selectedTabs?: TabMoveSource[];
 }
 
 // 移动后的目标数据

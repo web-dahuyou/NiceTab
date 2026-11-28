@@ -13,6 +13,7 @@ interface ModalProps {
   createType: 'tag' | 'tabGroup';
   onOk?: (name: string) => void;
   onCancel?: () => void;
+  afterClose?: () => void;
 }
 
 export default function NodeCreateModal({
@@ -20,6 +21,7 @@ export default function NodeCreateModal({
   createType,
   onOk,
   onCancel,
+  afterClose,
 }: ModalProps) {
   const { $fmt } = useIntlUtls();
   const contentContext = useContext(ContentGlobalContext);
@@ -49,12 +51,12 @@ export default function NodeCreateModal({
   }, [onCancel, form]);
 
   useEffect(() => {
-    if (visible) {
-      form.resetFields();
-      setTimeout(() => {
-        nameInputRef.current?.focus();
-      }, 30);
-    }
+    if (!visible) return;
+    form.resetFields();
+    const timer = setTimeout(() => {
+      nameInputRef.current?.focus();
+    }, 30);
+    return () => clearTimeout(timer);
   }, [visible, form]);
 
   return (
@@ -66,6 +68,7 @@ export default function NodeCreateModal({
       open={visible}
       onOk={handleModalConfirm}
       onCancel={handleModalCancel}
+      afterClose={afterClose}
     >
       <Form
         form={form}

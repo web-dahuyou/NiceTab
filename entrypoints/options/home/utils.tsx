@@ -89,22 +89,36 @@ export const checkAllowDrop: TreeProps<TreeDataNodeUnion>['allowDrop'] = ({
   );
 };
 
+export function getMoveSource(moveData?: MoveDataProps) {
+  const { tagId, groupId, sourceTagId, groupIds, tabs, selectedTabs } = moveData || {};
+  if (groupIds?.length) return { type: 'tabGroups', groupIds } as const;
+  if (tagId) return { type: 'tag', tagId } as const;
+  if (groupId && tabs?.length)
+    return { type: 'tabs', groupId, sourceTagId, tabs } as const;
+  if (groupId) return { type: 'tabGroup', groupId } as const;
+  if (selectedTabs?.length) return { type: 'batchTabs', tabs: selectedTabs } as const;
+}
+
 // 生成Cascader级联数据
 export const getCascaderData = async (
   tagList: TagItem[],
   moveData?: MoveDataProps,
 ): Promise<CascaderOption[]> => {
   const localeMessage = await getLocaleMessages();
-  const { tagId, groupId, groupIds, tabs } = moveData || {};
-  const moveType = tagId ? 'tag' : tabs && tabs?.length > 0 ? 'tab' : 'tabGroup';
+  const source = getMoveSource(moveData);
   const tagDisabled = (tag: TagItem) => {
-    if (groupIds?.length) return !!tag.isLocked;
-    if (moveType === 'tag') {
-      return !!tag.isLocked || tag.tagId === tagId;
-    } else if (moveType === 'tabGroup') {
-      return !!tag.isLocked || tag.groupList.some(g => g.groupId === groupId);
-    } else {
-      return tag?.groupList?.length === 0;
+    switch (source?.type) {
+      case 'tag':
+        return !!tag.isLocked || tag.tagId === source.tagId;
+      case 'tabGroup':
+        return (
+          !!tag.isLocked || tag.groupList.some(group => group.groupId === source.groupId)
+        );
+      case 'tabs':
+      case 'batchTabs':
+        return false;
+      default:
+        return !!tag.isLocked;
     }
   };
 
@@ -132,7 +146,11 @@ export const getCascaderData = async (
             <span className="label-name">{group.groupName}</span>
           </div>
         ),
-        disabled: moveType !== 'tab' || group.groupId === groupId,
+        disabled:
+          source?.type === 'tabs'
+            ? group.groupId === source.groupId &&
+              (!source.sourceTagId || tag.tagId === source.sourceTagId)
+            : source?.type !== 'batchTabs',
         parentKey: tag.tagId,
         isLeaf: true,
         originData: { ...group },
