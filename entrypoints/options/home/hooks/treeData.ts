@@ -1,4 +1,11 @@
-import React, { createContext, useCallback, useEffect, useState, useMemo } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useEffect,
+  useState,
+  useMemo,
+  useRef,
+} from 'react';
 import type { TreeProps } from 'antd';
 
 import { requestTabGroupRemoval } from '~/entrypoints/common/storage/batchRemoval';
@@ -70,6 +77,7 @@ export function useTreeData() {
   const [highlightTabId, setHighlightTabId] = useState<string | undefined>();
 
   const { urlParams, setSearchParams } = useUrlParams();
+  const selectedTabGroupKeyRef = useRef<React.Key>('');
 
   const selectedTag: TreeDataNodeTag = useMemo(() => {
     const tag =
@@ -119,6 +127,7 @@ export function useTreeData() {
           return [...new Set([...keys, node.parentKey])];
         });
       }
+      selectedTabGroupKeyRef.current = tabGroupKey;
       setSelectedTagKey(tagKey);
       setSelectedTabGroupKey(tabGroupKey);
       setSelectedKeys([node.key]);
@@ -466,24 +475,21 @@ export function useTreeData() {
     }
 
     refreshTreeData(treeData => {
-      let node = dragNode;
-      if (dragNode.type === 'tag') {
-        node = treeData.find(t => t.key === dragNode.key) as typeof dragNode &
-          TreeDataNodeTag;
-      } else if (dragNode.type === 'tabGroup') {
-        for (let tag of treeData) {
-          let hasFound = false;
-          for (let group of tag?.children || []) {
-            if (group.key === dragNode.key) {
-              node = group as typeof dragNode & TreeDataNodeTabGroup;
-              hasFound = true;
-              break;
-            }
-          }
-          if (hasFound) break;
-        }
+      const selectedGroupKey = selectedTabGroupKeyRef.current;
+      if (dragNode.type !== 'tabGroup' || selectedGroupKey === '') return;
+      const movedSelectedGroup = processedIds
+        ? processedIds.includes(String(selectedGroupKey))
+        : dragNode.key === selectedGroupKey;
+      if (!movedSelectedGroup) return;
+
+      const targetTagKey = node.type === 'tag' ? node.key : node.parentKey;
+      const targetTag = treeData.find(tag => tag.key === targetTagKey);
+      if (targetTag?.type !== 'tag') return;
+      const targetGroups: TreeDataNodeTabGroup[] | undefined = targetTag.children;
+      const selectedGroup = targetGroups?.find(group => group.key === selectedGroupKey);
+      if (selectedGroup) {
+        handleSelect(treeData, [selectedGroup.key], { node: selectedGroup });
       }
-      handleSelect(treeData, [node.key], { node });
     });
     return processedIds;
   };

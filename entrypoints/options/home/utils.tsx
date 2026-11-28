@@ -22,6 +22,7 @@ export const getTreeData = (tagList: TagItem[]): TreeDataNodeTag[] => {
     key: tag.tagId,
     title: tag.tagName,
     isLeaf: false,
+    disableCheckbox: !tag.groupList?.length,
     icon: tag.static ? (
       <PushpinOutlined />
     ) : tag.isLocked ? (

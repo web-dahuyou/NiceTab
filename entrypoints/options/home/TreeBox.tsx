@@ -21,6 +21,7 @@ import type {
   TreeDataNodeUnion,
 } from './types';
 import { HomeContext } from './hooks/treeData';
+import useDragScroll from './hooks/useDragScroll';
 import RenderTreeNode from './components/RenderTreeNode';
 import TreeBatchActions from './components/TreeBatchActions';
 import {
@@ -75,6 +76,8 @@ function TreeBox({ onAddTab }: { onAddTab?: (node: TreeDataNodeTabGroup) => void
 
   const listRef = useRef<HTMLDivElement>(null);
   const treeRef = useRef<any>(null);
+  const startDragScroll = useDragScroll(listRef, treeRef);
+  const isDraggingTabGroupRef = useRef(false);
   // 多选拖拽时记录的标签组 id
   const multiDragGroupIdsRef = useRef<string[]>([]);
 
@@ -213,6 +216,16 @@ function TreeBox({ onAddTab }: { onAddTab?: (node: TreeDataNodeTabGroup) => void
     return { icon: false, nodeDraggable: isNodeDraggable };
   }, [isNodeDraggable]);
 
+  const handleTreeExpand = useCallback<
+    NonNullable<TreeProps<TreeDataNodeUnion>['onExpand']>
+  >(
+    (keys, { nativeEvent }) => {
+      if (nativeEvent?.type === 'dragenter' && !isDraggingTabGroupRef.current) return;
+      setExpandedKeys(keys);
+    },
+    [setExpandedKeys],
+  );
+
   const allowTreeDrop: NonNullable<TreeProps<TreeDataNodeUnion>['allowDrop']> =
     useCallback(info => {
       if (multiDragGroupIdsRef.current.length) {
@@ -229,6 +242,8 @@ function TreeBox({ onAddTab }: { onAddTab?: (node: TreeDataNodeTabGroup) => void
     NonNullable<TreeProps<TreeDataNodeUnion>['onDragStart']>
   >(
     ({ node, event }) => {
+      isDraggingTabGroupRef.current = node.type === 'tabGroup';
+      startDragScroll(event.currentTarget);
       const groupIds =
         node.type === 'tabGroup' &&
         checkedGroupIds.length > 1 &&
@@ -278,7 +293,7 @@ function TreeBox({ onAddTab }: { onAddTab?: (node: TreeDataNodeTabGroup) => void
       event.dataTransfer.setDragImage(preview, 0, 0);
       setTimeout(() => preview.remove(), 0);
     },
-    [$fmt, checkedGroupIds, token.colorPrimary, visibleGroups],
+    [$fmt, checkedGroupIds, startDragScroll, token.colorPrimary, visibleGroups],
   );
   const handleTreeDragOver = useCallback<
     NonNullable<TreeProps<TreeDataNodeUnion>['onDragOver']>
@@ -286,6 +301,7 @@ function TreeBox({ onAddTab }: { onAddTab?: (node: TreeDataNodeTabGroup) => void
     event.dataTransfer.dropEffect = 'move';
   }, []);
   const handleTreeDragEnd = useCallback(() => {
+    isDraggingTabGroupRef.current = false;
     multiDragGroupIdsRef.current = [];
   }, []);
 
@@ -336,13 +352,13 @@ function TreeBox({ onAddTab }: { onAddTab?: (node: TreeDataNodeTabGroup) => void
   const onTreeDrop = useCallback<NonNullable<TreeProps<TreeDataNodeUnion>['onDrop']>>(
     async info => {
       const selectedGroupIds = multiDragGroupIdsRef.current;
-      multiDragGroupIdsRef.current = [];
+      handleTreeDragEnd();
       const processedIds = await handleTreeNodeDrop(info, { selectedGroupIds });
       if (processedIds?.length) {
         setCheckedGroupIds(ids => ids.filter(id => !processedIds.includes(id)));
       }
     },
-    [handleTreeNodeDrop],
+    [handleTreeDragEnd, handleTreeNodeDrop],
   );
 
   const setTreeSearchValue = useCallback(
@@ -428,7 +444,7 @@ function TreeBox({ onAddTab }: { onAddTab?: (node: TreeDataNodeTabGroup) => void
               selectedKeys={selectedKeys}
               treeData={searchTreeData}
               titleRender={titleRender}
-              onExpand={setExpandedKeys}
+              onExpand={handleTreeExpand}
               onSelect={onSelect}
               onDragStart={handleTreeDragStart}
               onDragOver={handleTreeDragOver}
