@@ -1,17 +1,24 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, screen } from '@testing-library/react';
 import type { TreeProps } from 'antd';
-import type { ContextType } from 'react';
+import { isValidElement, type ContextType } from 'react';
 import { IntlProvider } from 'react-intl';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import commonMessages from '~/entrypoints/common/locale/modules/common/enUS';
 import type { TagItem } from '~/entrypoints/types';
 import { HomeContext } from '../hooks/treeData';
-import type { TreeDataNodeUnion } from '../types';
+import type {
+  RenderTreeNodeProps,
+  TreeDataNodeTabGroup,
+  TreeDataNodeUnion,
+} from '../types';
 import { getTreeData } from '../utils';
 import TreeBox from '../TreeBox';
 
-const { captureTree } = vi.hoisted(() => ({ captureTree: vi.fn() }));
+const { captureTree, handleTreeNodeAction } = vi.hoisted(() => ({
+  captureTree: vi.fn(),
+  handleTreeNodeAction: vi.fn(),
+}));
 vi.mock('antd', async importOriginal => {
   const actual = await importOriginal<typeof import('antd')>();
   const { forwardRef } = await import('react');
@@ -34,7 +41,7 @@ vi.mock('../components/TreeBatchActions', () => ({
 }));
 vi.mock('../components/RenderTreeNode', () => ({ default: () => null }));
 vi.mock('../TreeNodeActionModals', () => ({
-  useTreeNodeAction: () => ({}),
+  useTreeNodeAction: () => ({ onAction: handleTreeNodeAction }),
   MoveToActionModal: () => null,
   RemoveActionModal: () => null,
   DedupActionModal: () => null,
@@ -85,7 +92,7 @@ function eventNode(node: TreeDataNodeUnion, pos: string): Drop['node'] {
   };
 }
 
-function renderTreeBox() {
+function renderTreeBox(onAddTab?: (node: TreeDataNodeTabGroup) => void) {
   const handleTreeNodeDrop = vi.fn(async () => ['a', 'b']);
   type Home = ContextType<typeof HomeContext>;
   const treeDataHook: Partial<Home['treeDataHook']> = {
@@ -103,7 +110,7 @@ function renderTreeBox() {
       }}
     >
       <HomeContext.Provider value={{ treeDataHook } as Home}>
-        <TreeBox />
+        <TreeBox onAddTab={onAddTab} />
       </HomeContext.Provider>
     </IntlProvider>,
   );
@@ -143,6 +150,28 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+it('新增标签页走共用弹窗，移动标签组继续走原操作处理', () => {
+  const onAddTab = vi.fn();
+  renderTreeBox(onAddTab);
+  const node = data[0].children![0];
+  const title = currentTree().titleRender?.(node);
+  if (!isValidElement<RenderTreeNodeProps>(title)) throw new Error('未渲染目录树节点');
+
+  const addAction = { actionName: 'addTab', actionType: 'tabGroup', node } as const;
+  act(() => title.props.onAction?.(addAction));
+
+  expect(onAddTab).toHaveBeenCalledOnce();
+  expect(onAddTab).toHaveBeenCalledWith(node);
+  expect(handleTreeNodeAction).not.toHaveBeenCalled();
+
+  const moveAction = { actionName: 'moveTo', actionType: 'tabGroup', node } as const;
+  act(() => title.props.onAction?.(moveAction));
+
+  expect(handleTreeNodeAction).toHaveBeenCalledOnce();
+  expect(handleTreeNodeAction).toHaveBeenCalledWith(moveAction);
+  expect(onAddTab).toHaveBeenCalledOnce();
 });
 
 it('拖动已勾选组时显示可移动数量、偏移和移动效果，成功后保留未处理项', async () => {

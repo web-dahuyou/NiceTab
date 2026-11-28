@@ -8,7 +8,7 @@ const zhTW: Record<LocaleKey, string> = {
   'newtab.addEngine': '添加搜尋引擎',
   'newtab.editEngine': '編輯搜尋引擎',
   'newtab.searchPlaceholder': '輸入搜尋詞或網址',
-  'newtab.addTab': '添加分頁',
+  'newtab.addTab': '創建分頁',
   'newtab.noGroups': '暫無星標的標籤組',
   'newtab.noGroupsDesc': 'NiceTab管理後台中星標的標籤組，會在新標籤頁中顯示。',
 };

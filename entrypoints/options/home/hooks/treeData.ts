@@ -383,6 +383,27 @@ export function useTreeData() {
     },
     [],
   );
+  // 按偏好设置添加标签页到组首或组尾
+  const handleTabItemAdd = useCallback(
+    async (tagId: string, groupId: string, tab: TabItem) => {
+      try {
+        const settings = await settingsUtils.getSettings();
+        const position = settings[TAB_INSERT_POSITION] ?? 'bottom';
+        const result = await tabListUtils.addTabItem(
+          groupId,
+          { ...tab, tabId: tab.tabId || getRandomId() },
+          position,
+          tagId,
+        );
+        if (result === 'success') refreshTreeData();
+        return result;
+      } catch (error) {
+        console.error('Failed to save tab', error);
+        return 'saveFailed' as const;
+      }
+    },
+    [],
+  );
   // 复制标签页
   const handleTabItemCopy = useCallback(
     async ({ groupId, tabs }: { groupId: React.Key; tabs: TabItem[] }) => {
@@ -823,6 +844,7 @@ export function useTreeData() {
     handleTabsOpen,
     handleTabItemDrop,
     handleTabItemChange,
+    handleTabItemAdd,
     handleTabItemCopy,
     handleTabItemRemove,
     handleTabsSort,

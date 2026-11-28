@@ -1303,18 +1303,31 @@ export default class TabListUtils {
     await this.setTagList(tagList);
   }
 
-  // 添加单个标签页到标签组
-  async addTabItem(groupId: string, tab: TabItem) {
+  // 添加单个标签页到标签组（position: top 插入到最前面，bottom 追加到最后）
+  async addTabItem(
+    groupId: string,
+    tab: TabItem,
+    position: InsertPositions = 'bottom',
+    tagId?: string,
+  ): Promise<'success' | 'tagMissing' | 'groupMissing'> {
     const tagList = await this.getTagList();
-    for (let tag of tagList) {
-      for (let g of tag.groupList) {
-        if (g.groupId === groupId) {
-          g.tabList.push(tab);
-          await this.setTagList(tagList);
-          return;
-        }
-      }
-    }
+    const tag =
+      tagId === undefined
+        ? tagList.find(item => item.groupList.some(group => group.groupId === groupId))
+        : tagList.find(item => item.tagId === tagId);
+    if (!tag) return tagId === undefined ? 'groupMissing' : 'tagMissing';
+    const group = tag.groupList.find(item => item.groupId === groupId);
+    if (!group) return 'groupMissing';
+
+    const tabList =
+      position === 'top' ? [tab, ...group.tabList] : [...group.tabList, tab];
+    const groupList = tag.groupList.map(item =>
+      item === group ? { ...group, tabList } : item,
+    );
+    const nextList = tagList.map(item => (item === tag ? { ...tag, groupList } : item));
+    await storage.setItem(this.storageKey, nextList);
+    this.updateTagListCache(nextList);
+    return 'success';
   }
 
   // tab标签页拖拽

@@ -1489,21 +1489,84 @@ describe('TabListUtils', () => {
   // addTabItem
   // ==========================================================================
   describe('addTabItem', () => {
-    it('添加标签页到指定标签组', async () => {
-      const list = [
-        stagingTag([makeGroup({ groupId: 'g1', groupName: 'A', tabList: [] })]),
-      ];
-      setupTagList(list);
-      await utils.addTabItem('g1', makeTab('https://new.com', 'New'));
-      expect(list[0].groupList[0].tabList).toHaveLength(1);
-      expect(list[0].groupList[0].tabList[0].url).toBe('https://new.com');
+    beforeEach(() => {
+      vi.mocked(storage.setItem).mockClear();
     });
 
-    it('标签组不存在时不报错', async () => {
+    it('默认追加到标签组末尾', async () => {
+      const existingTab = makeTab('https://old.com', 'Old');
+      const list = [stagingTag([makeGroup({ groupId: 'g1', tabList: [existingTab] })])];
+      const tab = makeTab('https://new.com', 'New');
+      setupTagList(list);
+      await expect(utils.addTabItem('g1', tab)).resolves.toBe('success');
+      expect(utils.tagList[0].groupList[0].tabList).toEqual([existingTab, tab]);
+      expect(storage.setItem).toHaveBeenCalledWith(utils.storageKey, utils.tagList);
+    });
+
+    it('允许添加到锁定分类下的锁定组并插入到组首', async () => {
+      const existingTab = makeTab('https://old.com', 'Old');
+      const tab = makeTab('https://new.com', 'New');
+      const tag = makeTag({
+        isLocked: true,
+        groupList: [makeGroup({ isLocked: true, tabList: [existingTab] })],
+      });
+      vi.mocked(storage.getItem).mockResolvedValueOnce([stagingTag(), tag]);
+
+      await expect(utils.addTabItem('g1', tab, 'top', tag.tagId)).resolves.toBe(
+        'success',
+      );
+      expect(utils.tagList[1]).toEqual({
+        ...tag,
+        groupList: [{ ...tag.groupList[0], tabList: [tab, existingTab] }],
+      });
+      expect(storage.setItem).toHaveBeenCalledWith(utils.storageKey, utils.tagList);
+    });
+
+    it('标签组不存在时返回 groupMissing', async () => {
       setupTagList([stagingTag()]);
       await expect(
         utils.addTabItem('nonexistent', makeTab('https://a.com')),
-      ).resolves.not.toThrow();
+      ).resolves.toBe('groupMissing');
+      expect(storage.setItem).not.toHaveBeenCalled();
+    });
+
+    it('目标分类被删除时返回 tagMissing', async () => {
+      vi.mocked(storage.getItem).mockResolvedValueOnce([stagingTag()]);
+
+      await expect(
+        utils.addTabItem('g1', makeTab('https://new.com'), 'top', 'removed'),
+      ).resolves.toBe('tagMissing');
+      expect(storage.setItem).not.toHaveBeenCalled();
+    });
+
+    it('按最新数据判断标签组已移出目标分类', async () => {
+      const group = makeGroup();
+      const source = makeTag({ tagId: 'source', groupList: [group] });
+      utils.tagList = [stagingTag(), source];
+      vi.mocked(storage.getItem).mockResolvedValueOnce([
+        stagingTag(),
+        { ...source, groupList: [] },
+        makeTag({ tagId: 'target', groupList: [group] }),
+      ]);
+
+      await expect(
+        utils.addTabItem(group.groupId, makeTab('https://new.com'), 'top', source.tagId),
+      ).resolves.toBe('groupMissing');
+      expect(storage.setItem).not.toHaveBeenCalled();
+    });
+
+    it('写入失败时保留原有缓存', async () => {
+      const existingTab = makeTab('https://old.com', 'Old');
+      const list = [stagingTag([makeGroup({ tabList: [existingTab] })])];
+      setupTagList(list);
+      const error = new Error('写入失败');
+      vi.mocked(storage.setItem).mockRejectedValueOnce(error);
+
+      await expect(utils.addTabItem('g1', makeTab('https://new.com'))).rejects.toBe(
+        error,
+      );
+      expect(utils.tagList).toBe(list);
+      expect(utils.tagList[0].groupList[0].tabList).toEqual([existingTab]);
     });
   });
 

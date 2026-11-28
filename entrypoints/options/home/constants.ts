@@ -16,6 +16,7 @@ export const defaultGroupActions: GroupActionName[] = [
   'lock',
   'star',
   'dedup',
+  'addTab',
   'moveTo',
   'copyLinks',
   'clone',
@@ -115,6 +116,10 @@ export const groupActionOptions: ActionOption[] = [
   {
     actionName: 'star',
     labelKey: 'home.tabGroup.star',
+  },
+  {
+    actionName: 'addTab',
+    labelKey: 'home.tabGroup.addTab',
   },
   {
     actionName: 'moveTo',

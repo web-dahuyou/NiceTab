@@ -1,8 +1,9 @@
-import { useRef, useCallback, useEffect } from 'react';
-import { Modal, Form, Input, Button } from 'antd';
+import { useRef, useCallback, useEffect, useMemo, useState } from 'react';
+import { Alert, Modal, Form, Input, Button } from 'antd';
 import type { InputRef } from 'antd';
-import { TabItem } from '~/entrypoints/types';
+
 import { useIntlUtls } from '~/entrypoints/common/hooks/global';
+import type { TabItem } from '~/entrypoints/types';
 
 type EditTabFormProps = {
   title?: string;
@@ -14,7 +15,8 @@ interface ModalProps {
   data: TabItem;
   type?: 'edit' | 'add';
   title?: string;
-  onOk?: (newData: TabItem) => void;
+  error?: string;
+  onOk?: (newData: TabItem) => void | Promise<void>;
   onCancel?: () => void;
 }
 
@@ -23,12 +25,15 @@ export default function TabItemEditModal({
   data,
   type = 'edit',
   title,
+  error,
   onOk,
   onCancel,
 }: ModalProps) {
   const { $fmt } = useIntlUtls();
-  const [form] = Form.useForm();
+  const [form] = Form.useForm<EditTabFormProps>();
   const titleInputRef = useRef<InputRef>(null);
+  const submittingRef = useRef(false);
+  const [submitting, setSubmitting] = useState(false);
 
   const modalTitle = useMemo(() => {
     if (title) return title;
@@ -37,22 +42,26 @@ export default function TabItemEditModal({
   }, [title, type, $fmt]);
 
   // 确认编辑
-  const handleModalConfirm = useCallback(() => {
-    form
-      .validateFields()
-      .then(() => {
-        const newData = form.getFieldsValue();
-        onOk?.({ ...data, ...newData });
-      })
-      .catch(() => {
-        console.log('必填项校验失败');
-      });
-  }, [data, onOk]);
+  const handleModalConfirm = useCallback(
+    async (values: EditTabFormProps) => {
+      if (submittingRef.current) return;
+      submittingRef.current = true;
+      setSubmitting(true);
+      try {
+        await onOk?.({ ...data, ...values, url: values.url?.trim() });
+      } finally {
+        submittingRef.current = false;
+        setSubmitting(false);
+      }
+    },
+    [data, onOk],
+  );
   // 取消编辑
   const handleModalCancel = useCallback(() => {
+    if (submittingRef.current) return;
     form.resetFields();
     onCancel?.();
-  }, []);
+  }, [form, onCancel]);
 
   useEffect(() => {
     if (visible) {
@@ -68,7 +77,9 @@ export default function TabItemEditModal({
       width={600}
       centered
       open={visible}
-      onOk={handleModalConfirm}
+      confirmLoading={submitting}
+      cancelButtonProps={{ disabled: submitting }}
+      onOk={form.submit}
       onCancel={handleModalCancel}
     >
       <Form
@@ -76,7 +87,11 @@ export default function TabItemEditModal({
         name="edit-tab-form"
         initialValues={data}
         autoComplete="off"
+        disabled={submitting}
         onFinish={handleModalConfirm}
+        onFinishFailed={({ outOfDate }) => {
+          if (!outOfDate) console.log('必填项校验失败');
+        }}
       >
         <Form.Item<EditTabFormProps>
           label={$fmt('common.name')}
@@ -92,6 +107,8 @@ export default function TabItemEditModal({
         >
           <Input />
         </Form.Item>
+
+        {error && <Alert message={error} type="error" showIcon />}
 
         <Form.Item style={{ display: 'none' }}>
           <Button type="primary" htmlType="submit">

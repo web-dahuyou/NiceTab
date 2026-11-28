@@ -14,7 +14,12 @@ import type { TreeDataNode, TreeProps } from 'antd';
 import { DownOutlined } from '@ant-design/icons';
 import { eventEmitter, useIntlUtls } from '~/entrypoints/common/hooks/global';
 import type { TagItem, GroupItem } from '~/entrypoints/types';
-import type { TreeDataNodeUnion, MoveToCallbackProps } from './types';
+import type {
+  MoveToCallbackProps,
+  RenderTreeNodeActionProps,
+  TreeDataNodeTabGroup,
+  TreeDataNodeUnion,
+} from './types';
 import { HomeContext } from './hooks/treeData';
 import RenderTreeNode from './components/RenderTreeNode';
 import TreeBatchActions from './components/TreeBatchActions';
@@ -26,7 +31,7 @@ import {
 } from './TreeNodeActionModals';
 import { getTreeData, checkAllowDrop } from './utils';
 
-function TreeBox() {
+function TreeBox({ onAddTab }: { onAddTab?: (node: TreeDataNodeTabGroup) => void }) {
   const { $fmt } = useIntlUtls();
   const { token } = theme.useToken();
   const { treeDataHook } = useContext(HomeContext);
@@ -55,6 +60,18 @@ function TreeBox() {
     dedupModalVisible,
     closeModal,
   } = useTreeNodeAction(onTreeNodeAction);
+
+  const handleNodeAction = useCallback(
+    (props: RenderTreeNodeActionProps) => {
+      const { actionName, node } = props;
+      if (actionName === 'addTab' && node.type === 'tabGroup') {
+        onAddTab?.(node);
+        return;
+      }
+      handleTreeNodeAction(props);
+    },
+    [onAddTab, handleTreeNodeAction],
+  );
 
   const listRef = useRef<HTMLDivElement>(null);
   const treeRef = useRef<any>(null);
@@ -274,9 +291,9 @@ function TreeBox() {
 
   const titleRender = useCallback(
     (node: TreeDataNodeUnion) => (
-      <RenderTreeNode node={node} onAction={handleTreeNodeAction} />
+      <RenderTreeNode node={node} onAction={handleNodeAction} />
     ),
-    [handleTreeNodeAction],
+    [handleNodeAction],
   );
 
   // 移动标签组

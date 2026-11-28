@@ -16,7 +16,13 @@ import { HomeContext } from './hooks/treeData';
 import { getSelectedCounts } from './utils';
 
 const ListItem = memo(
-  ({ tabGroup }: { tabGroup: TreeDataNodeTabGroup; virtual?: boolean }) => {
+  ({
+    tabGroup,
+    onAddTab,
+  }: {
+    tabGroup: TreeDataNodeTabGroup;
+    onAddTab: (node: TreeDataNodeTabGroup) => void;
+  }) => {
     const { treeDataHook } = useContext(HomeContext);
     const {
       // selectedTagKey,
@@ -88,13 +94,20 @@ const ListItem = memo(
         onStarredChange={isStarred => handleTabGroupStarredChange(tabGroup, isStarred)}
         onDedup={() => handleTabGroupDedup(tabGroup)}
         onCopy={handleTabGroupCopy}
+        onAddTab={() => onAddTab(tabGroup)}
         onMoveTo={handleTabGroupMoveTo}
       ></TabGroup>
     );
   },
 );
 
-export default function TabGroupList({ virtual }: { virtual?: boolean }) {
+export default function TabGroupList({
+  virtual,
+  onAddTab,
+}: {
+  virtual?: boolean;
+  onAddTab: (node: TreeDataNodeTabGroup) => void;
+}) {
   const { $fmt } = useIntlUtls();
   const { treeDataHook } = useContext(HomeContext);
   const { selectedTagKey, selectedTabGroupKey, selectedTag, refreshKey } = treeDataHook;
@@ -178,7 +191,9 @@ export default function TabGroupList({ virtual }: { virtual?: boolean }) {
           overscan={12}
           increaseViewportBy={{ top: 1200, bottom: 1200 }}
           data={selectedTag?.children || []}
-          itemContent={(index, tabGroup) => <ListItem tabGroup={tabGroup}></ListItem>}
+          itemContent={(_, tabGroup) => (
+            <ListItem tabGroup={tabGroup} onAddTab={onAddTab} />
+          )}
         />
       ) : (
         (selectedTag?.children as TreeDataNodeTabGroup[])?.map(
@@ -188,7 +203,7 @@ export default function TabGroupList({ virtual }: { virtual?: boolean }) {
                 ref={tabGroup.key === selectedTabGroupKey ? selectedTabGroupRef : null}
                 key={tabGroup.key}
               >
-                <ListItem tabGroup={tabGroup} virtual={virtual}></ListItem>
+                <ListItem tabGroup={tabGroup} onAddTab={onAddTab} />
               </div>
             ),
         )

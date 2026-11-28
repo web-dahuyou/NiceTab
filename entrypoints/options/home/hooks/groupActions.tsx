@@ -11,6 +11,7 @@ import {
   SortAscendingOutlined,
   SortDescendingOutlined,
   GlobalOutlined,
+  PlusOutlined,
 } from '@ant-design/icons';
 import copyToClipboard from 'copy-to-clipboard';
 import { LuFolderUp, LuFolderDown } from 'react-icons/lu';
@@ -162,6 +163,12 @@ export default function useGroupActions({
         icon: <BlockOutlined />,
         disabled: tagLocked || isLocked,
         onClick: () => onAction('dedup', groupId),
+      },
+      {
+        key: 'addTab',
+        label: $fmt(actionMap['addTab'].labelKey),
+        icon: <PlusOutlined />,
+        onClick: () => onAction('addTab', groupId),
       },
       {
         key: 'tabsSortAsc',
