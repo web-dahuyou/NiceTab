@@ -13,6 +13,12 @@
 - 回收站继承 `TabListUtils`，修改基类时检查是否影响回收站数据及恢复流程。
 - 写入后沿用当前页和其他上下文的刷新机制，见 [消息与刷新](messages.md)。
 
+## 目录树批量操作
+
+- [TreeBox](../../../../entrypoints/options/home/TreeBox.tsx) 从过滤后的树计算可见标签组。勾选分类和全选最终都生成可见组的 ID；搜索或筛选变化时重新核对选中范围。
+- [TreeBatchActions](../../../../entrypoints/options/home/components/TreeBatchActions.tsx) 按操作筛选目标。移动检查所属分类锁，删除还检查组锁。打开操作需有可打开的标签页，打开后移除按实际成功结果和锁定规则处理。
+- 批量删除通过 `requestTabGroupRemoval()` 获取实际删除的 ID。树按 `onProcessed(ids)` 取消对应勾选。改动时检查操作执行期间的重复点击，以及部分成功后保留的条目和勾选状态。跨窗口刷新见[消息与刷新](messages.md)。
+
 ## 新增设置项
 
 1. 在 `entrypoints/common/constants.ts` 的 `ENUM_SETTINGS_PROPS` 添加键，放到对应功能分组。

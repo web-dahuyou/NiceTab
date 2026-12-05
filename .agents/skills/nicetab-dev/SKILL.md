@@ -1,6 +1,6 @@
 ---
 name: nicetab-dev
-description: NiceTab 功能开发与业务流程排查指引；修改设置、标签层级、浏览器操作或跨页面状态时读取。
+description: NiceTab 功能开发与排查。复用界面组件、修改设置、标签层级、浏览器操作或跨页面状态时读取。
 ---
 
 # NiceTab nicetab-dev 入口

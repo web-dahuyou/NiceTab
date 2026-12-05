@@ -1,11 +1,11 @@
 ---
 name: unit-test
-description: NiceTab 测试编写与维护规范；用户要求新增测试或任务涉及修改已有测试时读取。
+description: NiceTab 测试编写与维护。新功能实现后补充测试，或单独编写、维护用例时读取。
 ---
 
 # NiceTab 单元测试
 
-用户要求编写测试，或任务涉及修改已有测试时，按本指引选择测试边界。新增测试的授权见 [项目工作约束](../../../CLAUDE.md)，运行命令见 [贡献指南](../../../CONTRIBUTING-zh.md#单元测试)。
+新增功能先完成实现，再按本指引为可观察的行为补充用例并运行相关测试。修改已有功能时，根据受影响的行为选择已有用例。开发顺序见[项目工作约束](../../../CLAUDE.md#开发与交付)，运行命令见[贡献指南](../../../CONTRIBUTING-zh.md#单元测试)。
 
 ## 配置与目录
 
@@ -23,6 +23,7 @@ description: NiceTab 测试编写与维护规范；用户要求新增测试或�
 
 | 要验证的行为 | 已有测试 |
 | --- | --- |
+| 列表行中的下拉按钮和禁用态 | [OpenModeMenu.test.tsx](../../../entrypoints/common/components/__tests__/OpenModeMenu.test.tsx) 使用 `IntlProvider` 和翻译后的可访问名称查找按钮，断言点击菜单只触发一次操作、不会选中所在行 |
 | 设置默认值及持久化读写 | [settingsUtils.test.ts](../../../entrypoints/common/storage/__tests__/settingsUtils.test.ts) 使用内存存储替身，每例清空后重新创建工具实例 |
 | 打开后按成功结果处理源数据 | [treeData.test.ts](../../../entrypoints/options/home/hooks/__tests__/treeData.test.ts) 控制打开操作的完成时机，断言等待期间的源数据及完成后的保留结果 |
 | 批量删除序列化和失败后的后续请求 | [batchRemoval.test.ts](../../../entrypoints/background/__tests__/batchRemoval.test.ts) 控制前一笔写入何时结束，检查普通和无痕请求的处理顺序及回执 |
@@ -77,10 +78,11 @@ afterEach(() => {
 
 ## 验证
 
-先运行受影响文件，例如：
+验证功能时可直接运行相关已有用例。涉及共用组件时，用组件名查找直接测试和调用方测试，例如：
 
 ```sh
 pnpm test entrypoints/common/storage/__tests__/tabListUtils.test.ts
+rg -l 'OpenModeMenu' entrypoints -g '*.test.tsx'
 ```
 
 共享逻辑改动按影响范围运行更多已有测试，必要时执行 `pnpm test` 或 `pnpm test:coverage`。报告失败原因和覆盖边界；不得通过删除断言或放宽断言掩盖问题。配置变更仍需遵循项目确认规则。

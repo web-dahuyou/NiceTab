@@ -1,6 +1,6 @@
 ---
 name: unit-test
-description: NiceTab 测试编写与维护规范；用户要求新增测试或任务涉及修改已有测试时读取。
+description: NiceTab 测试编写与维护。新功能实现后补充测试，或单独编写、维护用例时读取。
 ---
 
 # NiceTab unit-test 入口
