@@ -1,5 +1,5 @@
-import React, { useMemo, useRef, useCallback, memo } from 'react';
-import { theme, Dropdown } from 'antd';
+import React, { useMemo, useRef, useCallback, useState, memo } from 'react';
+import { Dropdown, type DropdownProps } from 'antd';
 import { CloseOutlined, MenuOutlined, MoreOutlined } from '@ant-design/icons';
 import { omit } from 'lodash-es';
 
@@ -24,9 +24,9 @@ import { eventEmitter as homeEventEmitter } from '../hooks/homeCustomEvent';
 
 // 渲染 treeNode 节点
 function RenderTreeNode({ node, onAction }: RenderTreeNodeProps) {
-  const { token } = theme.useToken();
   const { $fmt } = useIntlUtls();
   const nodeRef = useRef<HTMLDivElement>(null);
+  const [openMenu, setOpenMenu] = useState<'contextMenu' | 'button' | null>(null);
   const unnamedNodeName = node.type === 'tag' ? UNNAMED_TAG : UNNAMED_GROUP;
 
   // 是否锁定
@@ -111,6 +111,16 @@ function RenderTreeNode({ node, onAction }: RenderTreeNodeProps) {
     allowTagActions: defaultTagActions,
     onAction: onTagAction,
   });
+
+  const dropdownProps: DropdownProps = {
+    menu: {
+      items: node.type === 'tag' ? tagMenuItems : groupMenuItems,
+      triggerSubMenuAction: 'click',
+    },
+    // 菜单通过 Portal 渲染，阻止菜单点击冒泡到树节点触发选中。
+    dropdownRender: menu => <div onClick={e => e.stopPropagation()}>{menu}</div>,
+    destroyPopupOnHide: true,
+  };
 
   const onRemoveClick = useCallback(
     (e: React.MouseEvent) => {
@@ -206,7 +216,12 @@ function RenderTreeNode({ node, onAction }: RenderTreeNodeProps) {
       // canDrop={node.type === 'tabGroup'}
       onDrop={onTabItemDrop}
     >
-      <>
+      <Dropdown
+        {...dropdownProps}
+        trigger={['contextMenu']}
+        open={openMenu === 'contextMenu'}
+        onOpenChange={open => setOpenMenu(open ? 'contextMenu' : null)}
+      >
         <StyledTreeNodeItem ref={nodeRef} className="tree-node-item">
           <span style={{ marginRight: '4px' }}>{node.icon}</span>
           {isStaticTag ? (
@@ -224,46 +239,28 @@ function RenderTreeNode({ node, onAction }: RenderTreeNodeProps) {
                 onValueChange={handleRenameChange}
                 onEditingStatusChange={handleEditingStatusChange}
                 onClick={handleInputClick}
+                onContextMenu={e => e.stopPropagation()}
               ></EditInput>
             </span>
           )}
 
           <span className="tree-node-icon-group">
-            {node.type === 'tag' && (
-              <Dropdown
-                menu={{ items: tagMenuItems, triggerSubMenuAction: 'click' }}
-                arrow
-                trigger={['click']}
-                destroyPopupOnHide
+            <Dropdown
+              {...dropdownProps}
+              arrow
+              trigger={['click']}
+              open={openMenu === 'button'}
+              onOpenChange={open => setOpenMenu(open ? 'button' : null)}
+            >
+              <StyledActionIconBtn
+                className="btn-more"
+                $size="14"
+                title={$fmt('common.more')}
+                onClick={e => e.stopPropagation()}
               >
-                <StyledActionIconBtn
-                  className="btn-more"
-                  $size="14"
-                  title={$fmt('common.more')}
-                  onClick={e => e.stopPropagation()}
-                >
-                  <MenuOutlined />
-                </StyledActionIconBtn>
-              </Dropdown>
-            )}
-
-            {node.type === 'tabGroup' && (
-              <Dropdown
-                menu={{ items: groupMenuItems, triggerSubMenuAction: 'click' }}
-                arrow
-                trigger={['click']}
-                destroyPopupOnHide
-              >
-                <StyledActionIconBtn
-                  className="btn-more"
-                  $size="14"
-                  title={$fmt('common.more')}
-                  onClick={e => e.stopPropagation()}
-                >
-                  <MenuOutlined />
-                </StyledActionIconBtn>
-              </Dropdown>
-            )}
+                <MenuOutlined />
+              </StyledActionIconBtn>
+            </Dropdown>
 
             {!isLocked && !isStaticTag && (
               <StyledActionIconBtn
@@ -278,7 +275,7 @@ function RenderTreeNode({ node, onAction }: RenderTreeNodeProps) {
             )}
           </span>
         </StyledTreeNodeItem>
-      </>
+      </Dropdown>
     </DropComponent>
   );
 }

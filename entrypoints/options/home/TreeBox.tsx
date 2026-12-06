@@ -364,17 +364,6 @@ function TreeBox({ onAddTab }: { onAddTab?: (node: TreeDataNodeTabGroup) => void
     });
   };
 
-  // 阻止右键默认行为
-  const onRightClick = useCallback(
-    ({ event, node }: { event: React.MouseEvent; node: TreeDataNodeUnion }) => {
-      event?.preventDefault();
-      event?.stopPropagation();
-      // console.log('onRightClick--node', node)
-      // TODO 添加右键菜单
-    },
-    [],
-  );
-
   const clearProcessed = useCallback(
     (ids: string[]) => {
       const completed = new Set(
@@ -502,7 +491,6 @@ function TreeBox({ onAddTab }: { onAddTab?: (node: TreeDataNodeTabGroup) => void
               onDragOver={handleTreeDragOver}
               onDragEnd={handleTreeDragEnd}
               onDrop={onTreeDrop}
-              onRightClick={onRightClick}
             />
           ) : (
             <div className="no-data">
