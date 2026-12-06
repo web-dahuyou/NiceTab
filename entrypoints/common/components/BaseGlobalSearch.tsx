@@ -20,13 +20,7 @@ import {
 } from 'antd';
 import styled from 'styled-components';
 import VirtualList from 'rc-virtual-list';
-import {
-  TagOutlined,
-  ProductOutlined,
-  DeleteOutlined,
-  ExportOutlined,
-  SendOutlined,
-} from '@ant-design/icons';
+import { DeleteOutlined, ExportOutlined, SendOutlined } from '@ant-design/icons';
 import { debounce, groupBy } from 'lodash-es';
 
 import { tabTarget, type OpenMode } from '~/entrypoints/common/openUtils';
@@ -40,6 +34,7 @@ import {
   StyledEllipsis,
   StyledActionIconBtn,
 } from '~/entrypoints/common/style/Common.styled';
+import { StyledCascadeListItem } from '~/entrypoints/common/style/CascadeListItem.styled';
 import type {
   PageContextType,
   TagItem,
@@ -53,13 +48,17 @@ import MoveToModal from '~/entrypoints/options/home/MoveToModal';
 
 import { OpenModeMenu, useOpenSavedTabs } from './OpenModeMenu';
 import ActionIconBtn from './ActionIconBtn.tsx';
+import { TagIcon, TabGroupIcon } from './TagIcons';
 
 const { GLOBAL_SEARCH_DELETE_AFTER_OPEN, DISCARD_WHEN_OPEN_TABS, OPENING_TABS_ORDER } =
   ENUM_SETTINGS_PROPS;
 
 export type SearchListItemProps = Pick<TagItem, 'tagId' | 'tagName' | 'static'> &
   Pick<GroupItem, 'groupId' | 'groupName' | 'isLocked'> &
-  Pick<TabItem, 'tabId' | 'title' | 'url'>;
+  Pick<TabItem, 'tabId' | 'title' | 'url'> & {
+    tagLocked?: boolean;
+    groupLocked?: boolean;
+  };
 
 function toSearchListItem(
   tag: TagItem,
@@ -69,6 +68,8 @@ function toSearchListItem(
   return {
     ...pick(tag, ['tagId', 'tagName', 'static']),
     ...pick(group, ['groupId', 'groupName']),
+    tagLocked: tag.isLocked,
+    groupLocked: group.isLocked,
     isLocked: tag.isLocked || group.isLocked,
     ...pick(tab, ['tabId', 'title', 'url']),
   };
@@ -84,9 +85,7 @@ export type ActionCallbackFn = (
 
 export type BatchActionCallbackFn = (type: BatchActionType) => void;
 
-export const StyledListItem = styled.div`
-  display: flex;
-  align-items: center;
+const StyledListItem = styled(StyledCascadeListItem)`
   .checkbox-wrapper {
     flex: 0 0 auto;
     padding: 8px 16px 8px 0;
@@ -102,38 +101,6 @@ export const StyledListItem = styled.div`
     display: flex;
     align-items: center;
     overflow: hidden;
-  }
-  .tag-name,
-  .group-name {
-    max-width: 25%;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    cursor: pointer;
-
-    .text {
-      ${StyledEllipsis};
-    }
-  }
-  .divider {
-    display: inline-flex;
-    flex: 0 0 auto;
-    margin: 0 8px;
-  }
-  .tab-title {
-    flex: 1 0 auto;
-    display: inline-flex;
-    align-items: center;
-    cursor: pointer;
-    .text {
-      flex: 1;
-      width: 0;
-      ${StyledEllipsis};
-    }
-    .icon-open {
-      flex: 0 0 auto;
-      margin-left: 8px;
-    }
   }
   .tab-url {
     width: 100%;
@@ -185,7 +152,7 @@ export function SearchListItem({
             title={option.tagName}
             // onClick={() => onAction?.('tag', option)}
           >
-            <TagOutlined />
+            <TagIcon isLocked={option.tagLocked} />
             {/* {option.tagName} */}
             <span className="text">
               {option.static ? $fmt('home.stagingArea') : option.tagName}
@@ -197,7 +164,7 @@ export function SearchListItem({
             title={option.groupName}
             // onClick={() => onAction?.('tabGroup', option)}
           >
-            <ProductOutlined />
+            <TabGroupIcon isLocked={option.groupLocked} />
             <span className="text">{option.groupName}</span>
           </div>
           <div className="divider">{'>'}</div>

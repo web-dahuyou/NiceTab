@@ -43,6 +43,7 @@ const zhTW: Record<LocaleKey, string> = {
   "common.moveUp": "上移",
   "common.moveDown": "下移",
   "common.moveTo": "移動到",
+  "common.merge": "合併",
   "common.choose": "選擇",
   "common.select": "選擇",
   "common.cancleSelect": "取消選擇",

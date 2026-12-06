@@ -41,6 +41,7 @@ const zhCN = {
   'common.moveUp': '上移',
   'common.moveDown': '下移',
   'common.moveTo': '移动到',
+  'common.merge': '合并',
   'common.choose': '选择',
   'common.select': '选择',
   'common.cancleSelect': '取消选择',

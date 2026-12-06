@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useContext, useRef } from 'react';
 import { theme, Modal, Button, Tag, Spin } from 'antd';
-import { PlusOutlined, TagOutlined } from '@ant-design/icons';
+import { LockOutlined, PlusOutlined } from '@ant-design/icons';
 import { ThemeProvider } from 'styled-components';
 
 import type { LocaleKeys } from '~/entrypoints/common/locale';
@@ -13,6 +13,7 @@ import { openAdminRoutePage } from '~/entrypoints/common/tabs';
 import { ENUM_SETTINGS_PROPS, ENUM_ACTION_NAME } from '~/entrypoints/common/constants';
 import { GlobalStyle } from '~/entrypoints/common/style/Common.styled';
 import { GlobalSearchPanel } from '~/entrypoints/common/components/BaseGlobalSearch';
+import { TagIcon } from '~/entrypoints/common/components/TagIcons';
 import { useGlobalSearchPanel } from '~/entrypoints/common/hooks/globalSearch';
 import SendTargetActionHolder, {
   type SendTargetActionHolderProps,
@@ -32,8 +33,10 @@ interface UnionGroupItem {
   tagId: string;
   tagName: string;
   tagStatic?: boolean;
+  tagLocked?: boolean;
   groupId: string;
   groupName: string;
+  groupLocked?: boolean;
   tabList: TabItem[];
 }
 
@@ -84,8 +87,10 @@ export default function App() {
               tagId: tag.tagId,
               tagName: tag.tagName,
               tagStatic: tag.static,
+              tagLocked: tag.isLocked,
               groupId: g.groupId,
               groupName: g.groupName,
+              groupLocked: g.isLocked,
               tabList: [...g.tabList],
             });
           }
@@ -270,10 +275,14 @@ export default function App() {
               <div key={group.groupId} className="newtab-group-section">
                 <StyledGroupHeader>
                   {group.tagName ? (
-                    <Tag icon={<TagOutlined />} color={token.colorPrimary}>
+                    <Tag
+                      icon={<TagIcon isLocked={group.tagLocked} />}
+                      color={token.colorPrimary}
+                    >
                       {group.tagStatic ? $fmt('home.stagingArea') : group.tagName}
                     </Tag>
                   ) : null}
+                  {group.groupLocked && <LockOutlined />}
                   <EditInput
                     value={group.groupName}
                     maxWidth={200}

@@ -35,8 +35,10 @@ vi.mock('../hooks/treeData', async () => {
   return { HomeContext: createContext(null) };
 });
 vi.mock('../components/TreeBatchActions', () => ({
-  default: ({ groupIds }: { groupIds: string[] }) => (
-    <output aria-label="Selected groups">{groupIds.join(',')}</output>
+  default: ({ groupRefs }: { groupRefs: { groupId: string }[] }) => (
+    <output aria-label="Selected groups">
+      {groupRefs.map(group => group.groupId).join(',')}
+    </output>
   ),
 }));
 vi.mock('../components/RenderTreeNode', () => ({ default: () => null }));
@@ -92,12 +94,12 @@ function eventNode(node: TreeDataNodeUnion, pos: string): Drop['node'] {
   };
 }
 
-function renderTreeBox(onAddTab?: (node: TreeDataNodeTabGroup) => void) {
+function mountTreeBox(list: TagItem[], onAddTab?: (node: TreeDataNodeTabGroup) => void) {
   const handleTreeNodeDrop = vi.fn(async () => ['a', 'b']);
   type Home = ContextType<typeof HomeContext>;
   const treeDataHook: Partial<Home['treeDataHook']> = {
-    treeData: data,
-    tagList,
+    treeData: getTreeData(list),
+    tagList: list,
     selectedKeys: [],
     handleTreeNodeDrop,
   };
@@ -114,6 +116,11 @@ function renderTreeBox(onAddTab?: (node: TreeDataNodeTabGroup) => void) {
       </HomeContext.Provider>
     </IntlProvider>,
   );
+  return handleTreeNodeDrop;
+}
+
+function renderTreeBox(onAddTab?: (node: TreeDataNodeTabGroup) => void) {
+  const handleTreeNodeDrop = mountTreeBox(tagList, onAddTab);
   const onCheck = currentTree().onCheck!;
   const selected = ['a', 'b', 'blocked'];
   act(() => onCheck(selected, {} as Parameters<typeof onCheck>[1]));
@@ -219,4 +226,19 @@ it('勾选多组后拖动未勾选组，仍按单组处理', async () => {
     selectedGroupIds: [],
   });
   expect(screen.getByLabelText('Selected groups').textContent).toBe('a,b,blocked');
+});
+
+it('勾选一个分类的旧同 ID 组时只提交这个节点', () => {
+  mountTreeBox([
+    { ...tagList[0], groupList: [group('shared'), group('a')] },
+    { ...tagList[1], groupList: [group('shared')] },
+  ]);
+  const tree = currentTree();
+  const keyField = tree.fieldNames!.key!;
+  const first = tree.treeData![0].children![0];
+  const second = tree.treeData![1].children![0];
+  const key = Reflect.get(first, keyField);
+  expect(key).not.toBe(Reflect.get(second, keyField));
+  act(() => tree.onCheck!([key], {} as Parameters<NonNullable<Tree['onCheck']>>[1]));
+  expect(screen.getByLabelText('Selected groups').textContent).toBe('shared');
 });

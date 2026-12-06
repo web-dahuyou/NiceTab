@@ -1,6 +1,8 @@
 const zhCN = {
   'home.treeNodeBatch.selectAll': '全选',
-  'home.treeNodeBatch.lockedTip': '删除：{editable}个可操作，{count}个已锁定',
+  'home.treeNodeBatch.mergeTip': '选择要保留的标签组。下列其余标签组的标签页会合并到目标组。锁定的组或锁定分类中的组只能作为目标。',
+  'home.treeNodeBatch.mergeSkipped': '锁定，跳过',
+  'home.treeNodeBatch.lockedTip': '{count}个已锁定',
   'home.treeNodeBatch.removeConfirm': '确定删除 {count} 个标签组吗？{locked, plural, =0 {} other {将跳过 # 个锁定标签组。}}',
   'home.treeNodeBatch.open.current': '在当前窗口打开',
   'home.treeNodeBatch.open.newWindow': '在新窗口打开',

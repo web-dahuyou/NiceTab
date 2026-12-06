@@ -155,6 +155,9 @@ describe('treeData', () => {
     mockStorageMap.clear();
     // 4. 清空所有 vi.fn() mock 的调用记录
     vi.clearAllMocks();
+    vi.spyOn(tabListUtils, 'requestWrite').mockImplementation(request =>
+      tabListUtils.applyTabListWrite(request),
+    );
     // 5. 加载 mock 数据到存储
     await tabListUtils.setTagList([tabListUtils.createStagingAreaTag()]);
     const mockData = prepareMockData();

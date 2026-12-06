@@ -13,14 +13,15 @@ export interface IncognitoOpenResult {
   id: string;
   processedIds: string[];
   failed: boolean;
+  error?: string;
   finishedAt: number;
 }
 
 // 任务和结果的保留时长，超过后由下一次创建任务时清理，避免管理页中途关闭导致数据残留
 const TASK_EXPIRE_TIME = 5 * 60 * 1000;
 
-// 跨 split 环境的删除请求由普通后台消费，结果按相同 ID 回传。
-export const INCOGNITO_REMOVE_GROUPS_PREFIX = 'incognitoRemoveGroups:';
+// 普通后台处理 split 隐私环境提交的列表写入请求，按请求 ID 回传结果。
+export const INCOGNITO_TAB_LIST_WRITE_PREFIX = 'incognitoTabListWrite:';
 
 export default class IncognitoUtils {
   taskStorageKeyPrefix: `local:${string}` = 'local:incognitoOpenTask';
@@ -67,7 +68,8 @@ export default class IncognitoUtils {
       const expiredKeys = Object.keys(items).filter(key => {
         if (
           key.startsWith(`${taskPrefix}:`) ||
-          key.startsWith(INCOGNITO_REMOVE_GROUPS_PREFIX)
+          key.startsWith(INCOGNITO_TAB_LIST_WRITE_PREFIX) ||
+          key.startsWith('incognitoRemoveGroups:') // 清理旧版本遗留的临时请求
         ) {
           const createdAt = (items[key] as IncognitoOpenTask | undefined)?.createdAt;
           return !createdAt || now - createdAt > expireTime;

@@ -24,7 +24,14 @@ rg -n 'ActionBtnList|toMenuItems' entrypoints -g '*.tsx' -g '!**/__tests__/**'
 
 例如，搜索 `ActionBtnList` 会找到首页的 `TabGroup.tsx` 和弹出面板的 `TabGroupItem.tsx`。打开两处 JSX，比较传入的操作项、禁用条件和回调，即可判断修改会影响哪一页。布局还可能通过 `styled(SidebarLayout)` 复用。
 
-新控件只用于一个功能时，就近放在该功能目录。多个管理子页共用的布局可参照 `entrypoints/options/components/`，跨入口的基础组件可参照 `entrypoints/common/components/`。改已有控件时，还要按名称查找实际调用处。例如 `EditInput` 位于管理页目录，新标签页也使用它。
+新控件只用于一个功能时，就近放在该功能目录。修改已有控件前，按名称查找实际调用处。例如 `EditInput` 位于管理页目录，新标签页也使用它。
+
+当新页面或新的 JSX 组件开始复用原先仅在一个页面使用的实现时，按共享范围提取组件，并更新引用路径。
+
+- **JSX 组件**提取到对应的公共组件目录。多个管理子页共用的组件放在 `entrypoints/options/components/`，跨扩展入口共用的基础组件放在 `entrypoints/common/components/`。
+- **styled-components 样式组件**也按相同原则提取。即使两个调用方只复用样式，也应将共用的样式组件移到对应的公共样式文件，例如管理页共享布局使用的 `entrypoints/options/Layout.styled.tsx`，或跨入口共用的 `entrypoints/common/style/Common.styled.tsx`。
+
+从新位置导出组件，将原页面、新调用方及其他已有调用方的 import 统一指向新位置。最后按组件名和旧路径各搜索一次，确认所有调用方都使用同一份实现。
 
 ## 按钮、确认框与弹层
 

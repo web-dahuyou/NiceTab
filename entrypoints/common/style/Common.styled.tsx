@@ -44,6 +44,11 @@ export const StyledActionIconBtn = styled.i<{
     color 0.2s;
   cursor: pointer;
   transform: scale(1);
+  &:where(button) {
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
   ${props =>
     props.disabled
       ? `

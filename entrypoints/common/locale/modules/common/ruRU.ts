@@ -43,6 +43,7 @@ const ruRU: Record<LocaleKey, string> = {
   'common.moveUp': 'Переместить вверх',
   'common.moveDown': 'Переместить вниз',
   'common.moveTo': 'Переместить в',
+  'common.merge': 'Объединить',
   'common.choose': 'Выбрать',
   'common.select': 'Выбрать',
   'common.cancleSelect': 'Снять выделение',

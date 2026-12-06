@@ -43,6 +43,7 @@ const enUS: Record<LocaleKey, string> = {
   'common.moveUp': 'Move Up',
   'common.moveDown': 'Move Down',
   'common.moveTo': 'Move To',
+  'common.merge': 'Merge',
   'common.choose': 'Choose',
   'common.select': 'Select',
   'common.cancleSelect': 'Cancel Selection',

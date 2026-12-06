@@ -160,6 +160,29 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it('搜索结果分别显示分类和标签组自身的锁定图标', async () => {
+  snapshot[0].groupList[1].isLocked = true;
+  snapshot[2].isLocked = true;
+  snapshot[2].groupList[0].tabList = [{ tabId: 'third', title: 'Third tab' }];
+  snapshot[2].groupList[1].tabList = [{ tabId: 'fourth', title: 'Fourth tab' }];
+  render(<GlobalSearchPanel />, { wrapper: TestProviders });
+  await triggerSearchMessage('action:open-global-search-modal');
+  const search = within(await findDialog('Global Search'));
+
+  for (const [title, tagIcon, groupIcon] of [
+    [first.title, 'tag', 'product'],
+    [second.title, 'tag', 'lock'],
+    ['Third tab', 'lock', 'product'],
+    ['Fourth tab', 'lock', 'lock'],
+  ]) {
+    const row = (await search.findByText(title)).closest('.search-list-item');
+    expect(row?.querySelector('.tag-name svg')?.getAttribute('data-icon')).toBe(tagIcon);
+    expect(row?.querySelector('.group-name svg')?.getAttribute('data-icon')).toBe(
+      groupIcon,
+    );
+  }
+});
+
 it('创建目标后的刷新保留搜索与勾选，Esc 逐层关闭弹窗', async () => {
   const emit = vi.spyOn(homeEventEmitter, 'emit');
   const search = await openSearchWithSelection();
@@ -207,10 +230,24 @@ it('允许锁定目标，失败时保留弹窗，部分成功时保留未处理�
   const search = await openSearchWithSelection();
   fireEvent.click(search.getByTitle('Move To'));
   const move = await moveDialog();
-  fireEvent.click(await move.findByText('Target category'));
+  const category = await move.findByText('Target category');
+  expect(category.parentElement?.querySelector('svg')?.getAttribute('data-icon')).toBe(
+    'lock',
+  );
+  fireEvent.click(category);
   const confirm = move.getByRole<HTMLButtonElement>('button', { name: 'OK' });
   expect(confirm.disabled).toBe(true);
-  fireEvent.click(move.getByText('Locked group'));
+  const lockedGroup = move.getByText('Locked group');
+  expect(lockedGroup.parentElement?.querySelector('svg')?.getAttribute('data-icon')).toBe(
+    'lock',
+  );
+  expect(
+    move
+      .getByText('Available group')
+      .parentElement?.querySelector('svg')
+      ?.getAttribute('data-icon'),
+  ).toBe('product');
+  fireEvent.click(lockedGroup);
   expect(confirm.disabled).toBe(false);
 
   fireEvent.click(confirm);

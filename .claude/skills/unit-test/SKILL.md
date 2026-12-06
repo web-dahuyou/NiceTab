@@ -26,7 +26,7 @@ description: NiceTab 测试编写与维护。新功能实现后补充测试，�
 | 列表行中的下拉按钮和禁用态 | [OpenModeMenu.test.tsx](../../../entrypoints/common/components/__tests__/OpenModeMenu.test.tsx) 使用 `IntlProvider` 和翻译后的可访问名称查找按钮，断言点击菜单只触发一次操作、不会选中所在行 |
 | 设置默认值及持久化读写 | [settingsUtils.test.ts](../../../entrypoints/common/storage/__tests__/settingsUtils.test.ts) 使用内存存储替身，每例清空后重新创建工具实例 |
 | 打开后按成功结果处理源数据 | [treeData.test.ts](../../../entrypoints/options/home/hooks/__tests__/treeData.test.ts) 控制打开操作的完成时机，断言等待期间的源数据及完成后的保留结果 |
-| 批量删除序列化和失败后的后续请求 | [batchRemoval.test.ts](../../../entrypoints/background/__tests__/batchRemoval.test.ts) 控制前一笔写入何时结束，检查普通和无痕请求的处理顺序及回执 |
+| 批量删除序列化和失败后的后续请求 | [tabListWrite.test.ts](../../../entrypoints/background/__tests__/tabListWrite.test.ts) 控制前一笔写入何时结束，检查普通和无痕请求的处理顺序及回执 |
 | 扩展消息的目标过滤和页面更新 | [Root.favicon.test.tsx](../../../entrypoints/common/components/__tests__/Root.favicon.test.tsx) 用 `fakeBrowser.runtime.onMessage.trigger()` 触发消息，检查实际渲染结果 |
 
 ## Mock 与清理
