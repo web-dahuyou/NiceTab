@@ -178,13 +178,15 @@ function TreeBox({ onAddTab }: { onAddTab?: (node: TreeDataNodeTabGroup) => void
       ),
     [selectedKeys, selectedTagKey, visibleGroups],
   );
+  const selectedTreeKey = selectedTreeKeys[0];
   useLayoutEffect(() => {
+    if (selectedTreeKey === undefined) return;
     const timer = setTimeout(
-      () => treeRef.current?.scrollTo({ key: selectedTreeKeys[0], offset: 80 }),
+      () => treeRef.current?.scrollTo({ key: selectedTreeKey, offset: 80 }),
       100,
     );
     return () => clearTimeout(timer);
-  }, [refreshKey, selectedTreeKeys]);
+  }, [refreshKey, selectedTreeKey]);
 
   const checkedKeys = useMemo(() => {
     const groups = visibleGroups.filter(group =>

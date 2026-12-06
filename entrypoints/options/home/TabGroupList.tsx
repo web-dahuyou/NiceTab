@@ -128,7 +128,7 @@ export default function TabGroupList({
       offset: -180,
     } as FlatIndexLocationWithAlign;
   }, [selectedTag, selectedTabGroupKey]);
-  const [prevSelectedTagKey, setPrevSelectedTagKey] = useState(selectedTagKey);
+  const prevSelectedTagKey = useRef(selectedTagKey);
   const scrollHandler = useCallback(() => {
     if (virtual && virtuosoRef.current) {
       const index =
@@ -156,14 +156,15 @@ export default function TabGroupList({
   }, [virtual, selectedTag, selectedTabGroupKey]);
 
   useEffect(() => {
-    if (selectedTagKey === prevSelectedTagKey) {
+    if (selectedTagKey === prevSelectedTagKey.current) {
       scrollHandler();
-    } else {
-      setTimeout(() => {
-        setPrevSelectedTagKey(selectedTagKey);
-        scrollHandler();
-      }, 100);
+      return;
     }
+    prevSelectedTagKey.current = selectedTagKey;
+    // 切换分类时由新挂载的虚拟列表完成初始定位，避免打断它对组高度的测量。
+    if (virtual) return;
+    const timer = setTimeout(scrollHandler, 100);
+    return () => clearTimeout(timer);
   }, [selectedTagKey, selectedTabGroupKey]);
 
   return (
@@ -185,6 +186,7 @@ export default function TabGroupList({
 
       {virtual ? (
         <Virtuoso
+          key={selectedTagKey}
           ref={virtuosoRef}
           useWindowScroll
           initialTopMostItemIndex={initialConfig}
