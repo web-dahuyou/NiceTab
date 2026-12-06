@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { theme, Flex, Space, Modal, Divider } from 'antd';
-import { TagOutlined } from '@ant-design/icons';
-import { TagItem } from '~/entrypoints/types';
+
+import { TagIcon } from '~/entrypoints/common/components/TagIcons';
+import type { TagItem } from '~/entrypoints/types';
 import { useIntlUtls } from '~/entrypoints/common/hooks/global';
 import { recycleUtils } from '~/entrypoints/common/storage';
 import { ENUM_COLORS } from '~/entrypoints/common/constants';
+
 import { StyledTagNode } from './index.styled';
 
 export default function TagNode({
@@ -74,7 +76,7 @@ export default function TagNode({
 
   return (
     <StyledTagNode>
-      <TagOutlined style={{ fontSize: '16px' }} />
+      <TagIcon isLocked={tag.isLocked} style={{ fontSize: '16px' }} />
       <div className="tag-name">
         {tag.static ? $fmt('home.stagingArea') : tag.tagName}
       </div>

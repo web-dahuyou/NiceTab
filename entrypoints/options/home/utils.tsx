@@ -1,13 +1,9 @@
 import type { TreeProps } from 'antd';
-import {
-  PushpinOutlined,
-  TagOutlined,
-  ProductOutlined,
-  LockOutlined,
-  StarOutlined,
-} from '@ant-design/icons';
+
+import { TagIcon, TabGroupIcon } from '~/entrypoints/common/components/TagIcons';
 import { getLocaleMessages, newCreateTime } from '~/entrypoints/common/utils';
 import type { TagItem } from '~/entrypoints/types';
+
 import type {
   TreeDataNodeUnion,
   TreeDataNodeTag,
@@ -22,13 +18,8 @@ export const getTreeData = (tagList: TagItem[]): TreeDataNodeTag[] => {
     key: tag.tagId,
     title: tag.tagName,
     isLeaf: false,
-    icon: tag.static ? (
-      <PushpinOutlined />
-    ) : tag.isLocked ? (
-      <LockOutlined />
-    ) : (
-      <TagOutlined />
-    ),
+    disableCheckbox: !tag.groupList?.length,
+    icon: <TagIcon isStatic={tag.static} isLocked={tag.isLocked} />,
     originData: { ...tag, createTime: newCreateTime(tag.createTime) },
     children: tag?.groupList?.map(group => {
       return {
@@ -38,13 +29,7 @@ export const getTreeData = (tagList: TagItem[]): TreeDataNodeTag[] => {
         key: group.groupId,
         title: group.groupName,
         isLeaf: true,
-        icon: group.isLocked ? (
-          <LockOutlined />
-        ) : group.isStarred ? (
-          <StarOutlined />
-        ) : (
-          <ProductOutlined />
-        ),
+        icon: <TabGroupIcon isLocked={group.isLocked} isStarred={group.isStarred} />,
         originData: { ...group, createTime: newCreateTime(group.createTime) },
       };
     }),
@@ -89,22 +74,36 @@ export const checkAllowDrop: TreeProps<TreeDataNodeUnion>['allowDrop'] = ({
   );
 };
 
+export function getMoveSource(moveData?: MoveDataProps) {
+  const { tagId, groupId, sourceTagId, groupIds, tabs, selectedTabs } = moveData || {};
+  if (groupIds?.length) return { type: 'tabGroups', groupIds } as const;
+  if (tagId) return { type: 'tag', tagId } as const;
+  if (groupId && tabs?.length)
+    return { type: 'tabs', groupId, sourceTagId, tabs } as const;
+  if (groupId) return { type: 'tabGroup', groupId } as const;
+  if (selectedTabs?.length) return { type: 'batchTabs', tabs: selectedTabs } as const;
+}
+
 // 生成Cascader级联数据
 export const getCascaderData = async (
   tagList: TagItem[],
   moveData?: MoveDataProps,
 ): Promise<CascaderOption[]> => {
   const localeMessage = await getLocaleMessages();
-  const { tagId, groupId, groupIds, tabs } = moveData || {};
-  const moveType = tagId ? 'tag' : tabs && tabs?.length > 0 ? 'tab' : 'tabGroup';
+  const source = getMoveSource(moveData);
   const tagDisabled = (tag: TagItem) => {
-    if (groupIds?.length) return !!tag.isLocked;
-    if (moveType === 'tag') {
-      return !!tag.isLocked || tag.tagId === tagId;
-    } else if (moveType === 'tabGroup') {
-      return !!tag.isLocked || tag.groupList.some(g => g.groupId === groupId);
-    } else {
-      return tag?.groupList?.length === 0;
+    switch (source?.type) {
+      case 'tag':
+        return !!tag.isLocked || tag.tagId === source.tagId;
+      case 'tabGroup':
+        return (
+          !!tag.isLocked || tag.groupList.some(group => group.groupId === source.groupId)
+        );
+      case 'tabs':
+      case 'batchTabs':
+        return false;
+      default:
+        return !!tag.isLocked;
     }
   };
 
@@ -113,7 +112,7 @@ export const getCascaderData = async (
     value: tag.tagId,
     label: (
       <div className="cascader-label-custom cascader-label-tag">
-        <TagOutlined />
+        <TagIcon isLocked={tag.isLocked} />
         <span className="label-name">
           {tag.static ? localeMessage?.['home.stagingArea'] : tag.tagName}
         </span>
@@ -128,11 +127,15 @@ export const getCascaderData = async (
         value: group.groupId,
         label: (
           <div className="cascader-label-custom cascader-label-group">
-            <ProductOutlined />
+            <TabGroupIcon isLocked={group.isLocked} />
             <span className="label-name">{group.groupName}</span>
           </div>
         ),
-        disabled: moveType !== 'tab' || group.groupId === groupId,
+        disabled:
+          source?.type === 'tabs'
+            ? group.groupId === source.groupId &&
+              (!source.sourceTagId || tag.tagId === source.sourceTagId)
+            : source?.type !== 'batchTabs',
         parentKey: tag.tagId,
         isLeaf: true,
         originData: { ...group },
@@ -152,7 +155,7 @@ export const getTotalCascaderData = async (
     value: tag.tagId,
     label: (
       <div className="cascader-label-custom cascader-label-tag">
-        <TagOutlined />
+        <TagIcon isLocked={tag.isLocked} />
         <span className="label-name">
           {tag.static ? localeMessage?.['home.stagingArea'] : tag.tagName}
         </span>
@@ -166,7 +169,7 @@ export const getTotalCascaderData = async (
         value: group.groupId,
         label: (
           <div className="cascader-label-custom cascader-label-group">
-            <ProductOutlined />
+            <TabGroupIcon isLocked={group.isLocked} />
             <span className="label-name">{group.groupName}</span>
           </div>
         ),

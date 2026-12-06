@@ -155,6 +155,9 @@ describe('treeData', () => {
     mockStorageMap.clear();
     // 4. 清空所有 vi.fn() mock 的调用记录
     vi.clearAllMocks();
+    vi.spyOn(tabListUtils, 'requestWrite').mockImplementation(request =>
+      tabListUtils.applyTabListWrite(request),
+    );
     // 5. 加载 mock 数据到存储
     await tabListUtils.setTagList([tabListUtils.createStagingAreaTag()]);
     const mockData = prepareMockData();
@@ -163,7 +166,7 @@ describe('treeData', () => {
     await tabListUtils.getTagList();
   });
 
-  it('筛选后的组间落点用目标 ID 保存，并将当前选择切换到目标分类', async () => {
+  it('筛选后的组间落点用目标 ID 保存，拖动未选中组时保留当前选择', async () => {
     const group = (groupId: string) => ({
       groupId,
       groupName: groupId,
@@ -187,6 +190,8 @@ describe('treeData', () => {
     ]);
     const { result } = renderHook(() => useTreeData(), { wrapper: createWrapper() });
     await waitFor(() => expect(result.current.loading).toBe(false));
+    await waitFor(() => expect(result.current.selectedTagKey).toBe('0'));
+    const expandedKeys = result.current.expandedKeys;
     const source = getFirstGroup(result, 'source')!;
     const targetGroups: TreeDataNodeTabGroup[] | undefined = result.current.treeData.find(
       tag => tag.key === 'destination',
@@ -230,8 +235,9 @@ describe('treeData', () => {
         .find(tag => tag.tagId === 'destination')
         ?.groupList.map(item => item.groupId),
     ).toEqual(['hidden', 'anchor', 'a', 'b', 'tail']);
-    expect(result.current.selectedTagKey).toBe('destination');
-    expect(result.current.selectedKeys).toEqual(['a']);
+    expect(result.current.selectedTagKey).toBe('0');
+    expect(result.current.selectedKeys).toEqual(['0']);
+    expect(result.current.expandedKeys).toEqual(expandedKeys);
   });
 
   // ==========================================================================

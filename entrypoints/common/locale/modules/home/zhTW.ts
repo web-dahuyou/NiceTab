@@ -2,7 +2,10 @@ import { LocaleKey } from './zhCN';
 
 const zhTW: Record<LocaleKey, string> = {
   'home.treeNodeBatch.selectAll': '全選',
-  'home.treeNodeBatch.lockedTip': '刪除：{editable}個可操作，{count}個已鎖定',
+  'home.treeNodeBatch.mergeTip':
+    '請選擇要保留的標籤組。下列其餘標籤組的分頁將合併至目標組。已鎖定的標籤組或位於鎖定分類中的標籤組只能作為目標。',
+  'home.treeNodeBatch.mergeSkipped': '已鎖定，略過',
+  'home.treeNodeBatch.lockedTip': '{count}個已鎖定',
   'home.treeNodeBatch.removeConfirm': '確定刪除 {count} 個標籤群組嗎？{locked, plural, =0 {} other {將略過 # 個鎖定標籤群組。}}',
   'home.treeNodeBatch.open.current': '在目前視窗開啟',
   'home.treeNodeBatch.open.newWindow': '在新視窗開啟',
@@ -59,6 +62,10 @@ const zhTW: Record<LocaleKey, string> = {
   "home.tabGroup.open": "開啟該組",
   "home.tabGroup.addGroupBefore": "在上方新建標籤組",
   "home.tabGroup.addGroupAfter": "在下方新建標籤組",
+  "home.tabGroup.addTab": "創建分頁",
+  "home.tabGroup.addTab.tagMissing": "目標分類已不存在。",
+  "home.tabGroup.addTab.groupMissing": "目標標籤組已不存在於原分類。",
+  "home.tabGroup.addTab.saveFailed": "無法儲存分頁，請再試一次。",
   "home.tabGroup.tabsSortAsc": "標籤名稱遞增",
   "home.tabGroup.tabsSortDesc": "標籤名稱遞減",
   "home.tabGroup.tabsSortByDomain": "按網域排序",

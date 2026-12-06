@@ -4,7 +4,7 @@
   English | <a href="./CONTRIBUTING-zh.md">中文</a> | <a href="./CONTRIBUTING-ru.md">Русский</a>
 </p>
 
-Read [Architecture](ARCHITECTURE.md) for execution contexts and data flow. When working with an agent, start with `AGENTS.md` for shared constraints. Task-specific checklists live in `.claude/skills`.
+For a first checkout, start with [Environment and startup](#environment-and-startup). For UI work, see [Import order and component reuse](#import-order-and-component-reuse). Before submitting a change, select the relevant [validation checks](#validation-and-builds). [Architecture](ARCHITECTURE.md) describes execution contexts and data flow. When working with an agent, start at `AGENTS.md` in the repository root for project rules and skills.
 
 ## Unit Testing
 
@@ -25,8 +25,8 @@ pnpm test:coverage
 
 ### Test File Conventions
 
-- Test files are placed in a `__tests__` directory alongside the source file, named `<module>.test.ts`.
-- Coverage scope covers utility functions and storage modules under `entrypoints/common/`.
+- Place tests in a sibling `__tests__/` directory. Use `*.test.ts`, or `*.test.tsx` for tests containing JSX.
+- Run the existing component, background or storage tests relevant to the change. Coverage reporting follows the separate include and exclude rules for `entrypoints/common/` in `vitest.config.ts`.
 
 ```
 entrypoints/common/storage/
@@ -56,7 +56,7 @@ entrypoints/common/storage/
    ```bash
    git checkout -b dev-your-awesome-code origin/dev
    ```
-4. Commit your changes (follow [commit message conventions](https://github.com/angular/angular/blob/main/contributing-docs/commit-message-guidelines.md)).
+4. Commit your changes (follow [commit message conventions](https://github.com/angular/angular/blob/main/contributing-docs/commit-message-guidelines.md?plain=1)).
   Note: Before committing, it is recommended to run the `pnpm compile` command to verify TypeScript types.
 
    ```bash
@@ -131,26 +131,29 @@ export default defineRunnerConfig({
 
 If you want to preserve user data between development sessions, you can persist data by following the [official documentation - persist-data](https://wxt.dev/guide/essentials/config/browser-startup.html#persist-data).
 
-```js
-// <rootDir>/web-ext.config.ts
+Use the example for your operating system in your local `web-ext.config.ts`.
 
+**macOS / Linux**
+
+```ts
 import { defineRunnerConfig } from 'wxt';
 
-// Mac/Linux
 export default defineRunnerConfig({
-   chromiumArgs: ['--user-data-dir=./.wxt/chrome-data'],
+  chromiumArgs: ['--user-data-dir=./.wxt/chrome-data'],
 });
-
-// Windows
-import path from 'path';
-export default defineRunnerConfig({
-   // On Windows, the path must be absolute
-   chromiumProfile: path.resolve('.wxt\\chrome-data'),
-   keepProfileChanges: true
-})
 ```
 
-The Mac/Linux and Windows configurations above are alternatives. Choose the one for your operating system and keep only one `export default` in the configuration file.
+**Windows**
+
+```ts
+import { resolve } from 'node:path';
+import { defineRunnerConfig } from 'wxt';
+
+export default defineRunnerConfig({
+  chromiumProfile: resolve('.wxt/chrome-data'),
+  keepProfileChanges: true,
+});
+```
 
 ## Environment and startup
 
@@ -169,7 +172,7 @@ The `postinstall` script runs `wxt prepare`, generating the `.wxt` type configur
 
 ## Browser startup and local data
 
-`web-ext.config.ts` configures the local runner and currently stores Chromium development data in `.wxt/chrome-data`. If the browser cannot be found, configure suitable `binaries` locally; agents still need approval before changing configuration. Do not commit personal absolute browser paths as shared defaults.
+Git ignores the local runner configuration in `web-ext.config.ts`. The examples above store Chromium development data in `.wxt/chrome-data`. The actual location depends on your local configuration. Set `binaries` locally if you need a specific browser. Agents need approval before editing configuration. Keep personal browser paths in the local file.
 
 Development profiles may retain real tab data. Use disposable data to verify deletion, overwrite imports, removal after restoration, and remote sync. `wxt.config.ts` defines permissions, shortcuts, and browser-specific manifest settings.
 
@@ -185,6 +188,18 @@ Follow these contribution conventions. Exact formatter and lint settings are def
 - **Messages and refresh:** Account for both local rendering and cross-context notification. Mitt and React Context do not cross windows. Update types, senders, and receivers together for new runtime messages; see the `.claude/skills/nicetab-dev/references/messages.md`.
 - **Domain constraints:** Preserve staging-area behavior, locks, starred ordering, deduplication, and failed-item handling when changing hierarchy operations; see the `.claude/skills/nicetab-dev/references/checklist.md`. Do not describe an unverified design intention as an implemented guarantee.
 - **Copy and logging:** Put user-visible text in locale resources. Preserve useful error handling and diagnostics without logging credentials. Agents follow the project approval rule before removing added logs. Prefer the existing dayjs convention `YYYY-MM-DD_HHmmss` for dates in filenames.
+
+### Import order and component reuse
+
+Start new or changed imports with third-party packages, followed by shared project modules, parent directories and the current directory. Keep type imports with their source group. Preserve the execution order of stylesheet and initialization imports.
+
+Search for the locale key or component name from a similar screen, then read the component props at its call sites. For example, searching for `ActionBtnList` finds the tab-group toolbars on both the home page and the popup. They share the button list and supply their own actions, disabled conditions and handlers. See `.claude/skills/nicetab-dev/references/shared-ui.md` for the shared component inventory and search examples.
+
+```sh
+rg -n 'ActionBtnList|toMenuItems' entrypoints -g '*.tsx' -g '!**/__tests__/**'
+```
+
+Keep page-specific components and hooks with the feature that owns them. For a layout shared by dashboard routes, see `entrypoints/options/components/`. For UI primitives shared across extension entrypoints, see `entrypoints/common/components/`. Check actual callers when assessing the impact of a change to an existing component.
 
 ## Localization and documentation
 
@@ -210,7 +225,7 @@ Select checks according to impact and report results and unverified areas in the
 | `pnpm build` / `pnpm build:firefox`      | Chromium / Firefox build       |
 | `pnpm zip` / `pnpm zip:firefox`          | Browser-specific packages      |
 
-`pnpm lint` applies fixes; check the intended scope before using it. Documentation-only changes need path, link, Markdown, and translation checks rather than the full application suite. Agents do not proactively add tests for new features; when explicitly requested, follow the `.claude/skills/unit-test/SKILL.md`.
+`pnpm lint` applies fixes. For documentation changes, check paths, links, Markdown and existing translations. Implement a new feature first, then add tests for the new behavior and run the relevant tests. The repository guide `.claude/skills/unit-test/SKILL.md` includes examples for components, storage and browser messages.
 
 Tests live in sibling `__tests__/` directories as `*.test.ts` or `*.test.tsx`. Vitest integrates WXT through `WxtVitest()`; `vitest.config.ts` defines coverage. Mock browser behavior does not replace real-browser validation.
 

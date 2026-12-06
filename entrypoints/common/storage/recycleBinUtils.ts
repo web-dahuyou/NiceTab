@@ -1,6 +1,7 @@
 // import { storage } from 'wxt/storage';
 import dayjs from 'dayjs';
 
+import { getRandomId } from '~/entrypoints/common/utils';
 import type { TagItem, GroupItem, TabItem, CountInfo } from '~/entrypoints/types';
 
 import Store from './instanceStore';
@@ -126,6 +127,15 @@ export default class RecycleBinUtils extends TabListUtils {
 
   // 批量还原标签组（内部调用：多分类循环还原）
   recoverTabGroupsBasic(storeTagList: TagItem[], tag: TagItem, groups: GroupItem[]) {
+    const usedGroupIds = new Set(
+      storeTagList.flatMap(category => category.groupList.map(group => group.groupId)),
+    );
+    const groupForInsertion = (group: GroupItem) => {
+      let groupId = group.groupId;
+      while (usedGroupIds.has(groupId)) groupId = getRandomId();
+      usedGroupIds.add(groupId);
+      return groupId === group.groupId ? group : { ...group, groupId };
+    };
     let isTagInListStore = false;
     for (let storeTag of storeTagList) {
       if (storeTag.tagId === tag.tagId) {
@@ -144,7 +154,7 @@ export default class RecycleBinUtils extends TabListUtils {
             storeTag.groupList.splice(
               unstarredIndex > -1 ? unstarredIndex : storeTag.groupList.length,
               0,
-              group,
+              groupForInsertion(group),
             );
           }
         }
@@ -152,7 +162,7 @@ export default class RecycleBinUtils extends TabListUtils {
       }
     }
     if (!isTagInListStore) {
-      storeTagList.unshift({ ...tag, groupList: groups });
+      storeTagList.unshift({ ...tag, groupList: groups.map(groupForInsertion) });
     }
 
     return storeTagList;

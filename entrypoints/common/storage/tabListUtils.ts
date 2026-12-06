@@ -14,6 +14,7 @@ import type {
   TagItem,
   GroupItem,
   TabItem,
+  TabMoveSource,
   CountInfo,
   SnapshotGroupItem,
   SnapshotTabItem,
@@ -36,7 +37,14 @@ import {
 import { openNewTab } from '../tabs';
 
 import Store from './instanceStore';
-import { requestTabListRepair } from './batchRemoval';
+import type RecycleBinUtils from './recycleBinUtils';
+import {
+  getMergeGroups,
+  getMergePreviewKey,
+  requestTabListWrite,
+  type MergeTabGroupsParams,
+  type TabListWriteRequest,
+} from './tabListWrite';
 
 const {
   OPENING_TABS_ORDER,
@@ -49,6 +57,27 @@ const {
   GROUP_INSERT_POSITION,
   TAB_INSERT_POSITION,
 } = ENUM_SETTINGS_PROPS;
+
+function insertMovedTabs(
+  targetTabs: TabItem[],
+  movedTabs: TabItem[],
+  position: InsertPositions,
+  autoMerge: boolean,
+  preserveTargetTabs: boolean,
+) {
+  if (autoMerge && preserveTargetTabs) {
+    // 锁定目标保留已有标签页，仅过滤待移入的重复项。
+    const targetUrls = new Set(targetTabs.map(tab => tab.url));
+    movedTabs = getUniqueList(
+      movedTabs.filter(tab => !targetUrls.has(tab.url)),
+      'url',
+    );
+  }
+
+  const tabs =
+    position === 'bottom' ? [...targetTabs, ...movedTabs] : [...movedTabs, ...targetTabs];
+  return autoMerge && !preserveTargetTabs ? getUniqueList(tabs, 'url') : tabs;
+}
 
 // 标签组按星标状态排序
 export function sortbyStarred(list: GroupItem[]) {
@@ -245,7 +274,45 @@ export default class TabListUtils {
   };
   storageKey: `local:${string}` = 'local:tabList';
 
-  requestRepair = requestTabListRepair;
+  // 每笔写入使用独立的工作副本，普通页面读取不会改动正在提交的列表。
+  protected writeContext?: { main: TabListUtils; bin: RecycleBinUtils };
+
+  private async withWriteContext<T>(run: (view: this) => Promise<T>): Promise<T> {
+    const isBin = this.storageKey === 'local:recycleBin';
+    const mainOwner = isBin ? Store.tabListUtils : this;
+    const binOwner = isBin ? (this as unknown as RecycleBinUtils) : Store.recycleBinUtils;
+    const main: TabListUtils = Object.create(mainOwner);
+    const bin: RecycleBinUtils = Object.create(binOwner ?? null);
+    const context = { main, bin };
+    main.writeContext = context;
+    bin.writeContext = context;
+    let result: T;
+    try {
+      result = await run((isBin ? bin : main) as this);
+    } catch (error) {
+      // 丢弃尚未提交的工作副本，让界面能从实际持久化状态重试。
+      const stores: [TabListUtils, TabListUtils][] = [
+        [main, mainOwner],
+        [bin, binOwner],
+      ];
+      for (const [view, owner] of stores) {
+        if (!Object.hasOwn(view, 'tagList')) continue;
+        try {
+          owner.updateTagListCache(await view.getTagList());
+        } catch (readError) {
+          console.warn('Unable to refresh tab list after failed write', readError);
+        }
+      }
+      throw error;
+    }
+    if (Object.hasOwn(main, 'tagList')) mainOwner.updateTagListCache(main.tagList);
+    if (Object.hasOwn(bin, 'tagList')) binOwner.updateTagListCache(bin.tagList);
+    return result;
+  }
+
+  requestWrite(request: TabListWriteRequest): Promise<string[]> {
+    return requestTabListWrite(request, this);
+  }
 
   // 特殊的分类：中转站
   createStagingAreaTag(): TagItem {
@@ -306,8 +373,8 @@ export default class TabListUtils {
   }
   async getTagList() {
     const { tagList, needsRepair } = await this.readTagList();
-    if (!needsRepair) return tagList;
-    await this.requestRepair();
+    if (!needsRepair || this.writeContext) return tagList;
+    await this.requestWrite({ type: 'repair' });
     return (await this.readTagList()).tagList;
   }
   async setTagList(list: TagItem[] = []) {
@@ -492,7 +559,9 @@ export default class TabListUtils {
   }
   // 批量删除标签组：一次读取、一次写入，避免逐个读写导致的数据覆盖
   // 返回实际删除的标签组 id（锁定分类、锁定标签组会被跳过）
-  async removeTabGroups(groupIds: Key[]) {
+  async removeTabGroups(groupIds: Key[]): Promise<string[]> {
+    if (!this.writeContext)
+      return this.requestWrite({ type: 'remove', groupIds: groupIds.map(String) });
     const idSet = new Set((groupIds || []).map(id => String(id)));
 
     const { tagList, needsRepair } = await this.readTagList();
@@ -528,19 +597,26 @@ export default class TabListUtils {
     }
 
     if (recycleTags.length) {
-      const bin = Store.recycleBinUtils;
+      const bin = this.writeContext.bin;
       const recycledList = await bin.getListWithAddedTags(recycleTags);
-      await storage.setItems([
-        { key: this.storageKey, value: nextList },
-        { key: bin.storageKey, value: recycledList },
-      ]);
-      bin.updateTagListCache(recycledList);
-    } else {
-      await storage.setItem(this.storageKey, nextList);
+      await this.commitWithRecycleBin(nextList, recycledList);
+      return removedIds;
     }
+    await storage.setItem(this.storageKey, nextList);
     this.updateTagListCache(nextList);
     return removedIds;
   }
+  protected async commitWithRecycleBin(tags: TagItem[], remaining: TagItem[]) {
+    const { main, bin } = this.writeContext!;
+    const nextList = main.normalizeTagList(tags);
+    await storage.setItems([
+      { key: main.storageKey, value: nextList },
+      { key: bin.storageKey, value: remaining },
+    ]);
+    main.updateTagListCache(nextList);
+    bin.updateTagListCache(remaining);
+  }
+
   // 复制标签组
   async cloneGroup(groupId: string) {
     const settings = await Store.settingsUtils.getSettings();
@@ -610,6 +686,107 @@ export default class TabListUtils {
     }
     await this.setTagList(tagList);
   }
+  mergeTabGroups(params: MergeTabGroupsParams) {
+    return this.requestWrite({ type: 'merge', ...params });
+  }
+
+  // 写入入口已取得锁或进入后台队列。直接读取存储，避免旧数据修复再次入队。
+  async applyTabListWrite(request: TabListWriteRequest): Promise<string[]> {
+    return this.withWriteContext(view => view.applyLockedWrite(request));
+  }
+
+  private async applyLockedWrite(request: TabListWriteRequest): Promise<string[]> {
+    switch (request.type) {
+      case 'repair': {
+        const { tagList, needsRepair } = await this.readTagList();
+        if (needsRepair) await this.setTagList(tagList);
+        return [];
+      }
+      case 'remove':
+        return this.removeTabGroups(request.groupIds);
+      case 'merge': {
+        const { tagList, needsRepair } = await this.readTagList();
+        const ids = await this.mergeIntoTabGroup(tagList, request);
+        if (needsRepair && !ids.length) await this.setTagList(tagList);
+        return ids;
+      }
+      default:
+        request satisfies never;
+        throw new Error('Invalid tab list write request');
+    }
+  }
+
+  private async mergeIntoTabGroup(
+    tagList: TagItem[],
+    { groupIds, groupRefs, targetTagId, targetGroupId, preview }: MergeTabGroupsParams,
+  ) {
+    const groups = getMergeGroups(tagList, groupIds, groupRefs);
+    if (preview && preview.key !== getMergePreviewKey(groups)) return [];
+    const targets = groups.filter(
+      ({ tag, group }, index) =>
+        tag.tagId === targetTagId &&
+        group.groupId === targetGroupId &&
+        (!preview || preview.targetIndex === index),
+    );
+    if (targets.length !== 1) return [];
+    const [{ tag: targetTag, group: targetGroup }] = targets;
+    const skipped = new Set(preview?.skippedIndices);
+    const sources = groups
+      .filter(
+        ({ tag, group }, i) =>
+          group !== targetGroup && !skipped.has(i) && !tag.isLocked && !group.isLocked,
+      )
+      .map(({ group }) => group);
+    if (!sources.length) return [];
+
+    const settings = await Store.settingsUtils.getSettings();
+    const sourceGroups = new Set(sources);
+    const tabList: TabItem[] = [];
+    const seenUrls = new Set<string>();
+    const usedTabIds = new Set<string>();
+    const conflictingIndexes: number[] = [];
+    let keptTargetCount = 0;
+    for (const group of [targetGroup, ...sources]) {
+      const keepExisting =
+        group === targetGroup && (targetTag.isLocked || group.isLocked);
+      for (const tab of group.tabList) {
+        if (!settings[ALLOW_DUPLICATE_TABS] && tab.url?.trim()) {
+          if (!keepExisting && seenUrls.has(tab.url)) continue;
+          seenUrls.add(tab.url);
+        }
+        if (group !== targetGroup && usedTabIds.has(tab.tabId)) {
+          conflictingIndexes.push(tabList.length);
+        }
+        usedTabIds.add(tab.tabId);
+        tabList.push(tab);
+      }
+      if (group === targetGroup) keptTargetCount = tabList.length;
+    }
+    // 去重后再分配，避免新 ID 占用后续移入页可保留的原 ID。
+    for (const index of conflictingIndexes) {
+      let tabId = getRandomId();
+      while (usedTabIds.has(tabId)) tabId = getRandomId();
+      usedTabIds.add(tabId);
+      tabList[index] = { ...tabList[index], tabId };
+    }
+    const orderedTabs =
+      settings[TAB_INSERT_POSITION] === 'top'
+        ? [...tabList.slice(keptTargetCount), ...tabList.slice(0, keptTargetCount)]
+        : tabList;
+    const nextList = tagList.map(tag => ({
+      ...tag,
+      groupList: tag.groupList.flatMap(group => {
+        if (group === targetGroup) return [{ ...group, tabList: orderedTabs }];
+        if (!sourceGroups.has(group)) return [group];
+        return settings[DELETE_UNLOCKED_EMPTY_GROUP] ? [] : [{ ...group, tabList: [] }];
+      }),
+    }));
+
+    await storage.setItem(this.storageKey, nextList);
+    this.updateTagListCache(nextList);
+    return [...new Set(sources.map(group => group.groupId))];
+  }
+
   // 标签组拖拽
   async onTabGroupDrop(
     sourceTagId: Key,
@@ -830,7 +1007,7 @@ export default class TabListUtils {
     });
     if (!target || !groups.length) {
       if (needsRepair) {
-        await this.requestRepair();
+        await this.requestWrite({ type: 'repair' });
         await this.readTagList();
       }
       return skipped;
@@ -1281,18 +1458,31 @@ export default class TabListUtils {
     await this.setTagList(tagList);
   }
 
-  // 添加单个标签页到标签组
-  async addTabItem(groupId: string, tab: TabItem) {
+  // 添加单个标签页到标签组（position: top 插入到最前面，bottom 追加到最后）
+  async addTabItem(
+    groupId: string,
+    tab: TabItem,
+    position: InsertPositions = 'bottom',
+    tagId?: string,
+  ): Promise<'success' | 'tagMissing' | 'groupMissing'> {
     const tagList = await this.getTagList();
-    for (let tag of tagList) {
-      for (let g of tag.groupList) {
-        if (g.groupId === groupId) {
-          g.tabList.push(tab);
-          await this.setTagList(tagList);
-          return;
-        }
-      }
-    }
+    const tag =
+      tagId === undefined
+        ? tagList.find(item => item.groupList.some(group => group.groupId === groupId))
+        : tagList.find(item => item.tagId === tagId);
+    if (!tag) return tagId === undefined ? 'groupMissing' : 'tagMissing';
+    const group = tag.groupList.find(item => item.groupId === groupId);
+    if (!group) return 'groupMissing';
+
+    const tabList =
+      position === 'top' ? [tab, ...group.tabList] : [...group.tabList, tab];
+    const groupList = tag.groupList.map(item =>
+      item === group ? { ...group, tabList } : item,
+    );
+    const nextList = tagList.map(item => (item === tag ? { ...tag, groupList } : item));
+    await storage.setItem(this.storageKey, nextList);
+    this.updateTagListCache(nextList);
+    return 'success';
   }
 
   // tab标签页拖拽
@@ -1590,6 +1780,7 @@ export default class TabListUtils {
 
   // tab标签页移动到（穿越）
   async tabMoveThrough({
+    sourceTagId,
     sourceGroupId,
     targetTagId,
     targetGroupId,
@@ -1597,77 +1788,155 @@ export default class TabListUtils {
     isCopy,
     autoMerge = false,
   }: {
+    sourceTagId?: Key;
     sourceGroupId: Key;
     targetTagId: Key;
     targetGroupId: Key;
     tabs: TabItem[];
     isCopy?: boolean;
     autoMerge?: boolean;
-  }) {
+  }): Promise<boolean> {
+    const settings = await Store.settingsUtils.getSettings();
     const tagList = await this.getTagList();
-    const tabIds = tabs.map(tab => tab.tabId);
-    let isSourceFound = false,
-      isTargetFound = false,
-      sourceTagIndex = 0,
-      sourceGroupIndex = 0,
-      targetTagIndex = 0,
-      targetGroupIndex = 0;
-    for (let tIndex = 0; tIndex < tagList.length; tIndex++) {
-      const tag = tagList[tIndex];
-      if (tag.tagId === targetTagId) {
-        targetTagIndex = tIndex;
+    const targetTag = tagList.find(tag => tag.tagId === targetTagId);
+    const targetGroup = targetTag?.groupList.find(
+      group => group.groupId === targetGroupId,
+    );
+    if (!targetTag || !targetGroup) return false;
+
+    const tabIds = new Set(tabs.map(tab => tab.tabId));
+
+    for (const sourceTag of tagList) {
+      if (sourceTagId !== undefined && sourceTag.tagId !== sourceTagId) continue;
+      const sourceGroupIndex = sourceTag.groupList.findIndex(
+        group => group.groupId === sourceGroupId,
+      );
+      if (sourceGroupIndex < 0) continue;
+      const sourceGroup = sourceTag.groupList[sourceGroupIndex];
+      if (sourceGroup === targetGroup) return false;
+      if (!isCopy && (sourceTag.isLocked || sourceGroup.isLocked)) continue;
+      const currentTabs = sourceGroup.tabList.filter(tab => tabIds.has(tab.tabId));
+      if (!currentTabs.length) continue;
+
+      const insertPosition = settings?.[TAB_INSERT_POSITION] || 'bottom';
+      const moveTabList = isCopy
+        ? currentTabs.map(tab => ({ ...tab, tabId: getRandomId() }))
+        : currentTabs;
+      targetGroup.tabList = insertMovedTabs(
+        targetGroup.tabList,
+        moveTabList,
+        insertPosition,
+        autoMerge,
+        !!(targetTag.isLocked || targetGroup.isLocked),
+      );
+
+      if (!isCopy) {
+        sourceGroup.tabList = sourceGroup.tabList?.filter(tab => !tabIds.has(tab.tabId));
+      }
+      if (
+        settings?.[DELETE_UNLOCKED_EMPTY_GROUP] &&
+        !sourceGroup.tabList?.length &&
+        !sourceGroup.isLocked
+      ) {
+        sourceTag.groupList.splice(sourceGroupIndex, 1);
       }
 
-      for (let gIndex = 0; gIndex < tag.groupList.length; gIndex++) {
-        const group = tag.groupList[gIndex];
-        if (group.groupId === sourceGroupId) {
-          isSourceFound = true;
-          sourceTagIndex = tIndex;
-          sourceGroupIndex = gIndex;
-          if (!isCopy) {
-            group.tabList = group.tabList?.filter(tab => !tabIds.includes(tab.tabId));
-          }
-        } else if (group.groupId === targetGroupId) {
-          isTargetFound = true;
-          targetGroupIndex = gIndex;
-        }
-      }
-
-      if (isSourceFound && isTargetFound) break;
+      await this.setTagList(tagList);
+      return true;
     }
 
-    if (isSourceFound && isTargetFound) {
-      const tag = tagList[targetTagIndex];
-      const group = tag.groupList[targetGroupIndex];
-      if (group) {
-        const settings = await Store.settingsUtils.getSettings();
-        const insertPosition = settings?.[TAB_INSERT_POSITION] || 'bottom';
-        const moveTabList = isCopy
-          ? tabs.map(tab => ({ ...tab, tabId: getRandomId() }))
-          : tabs;
-        let newTabList =
-          insertPosition === 'bottom'
-            ? [...group.tabList].concat(moveTabList)
-            : [...moveTabList].concat(group.tabList);
-        // 如果开启自动合并，则标签页去重
-        if (autoMerge) {
-          newTabList = getUniqueList(newTabList, 'url');
-        }
-        group.tabList = newTabList;
-      }
+    return false;
+  }
+  // 批量移动标签页（可来自多个标签组）到指定标签组
+  // 返回实际处理的标签页 id，跳过锁定来源。
+  async tabsMoveThrough({
+    tabs,
+    targetTagId,
+    targetGroupId,
+    isCopy = false,
+    autoMerge = false,
+  }: {
+    tabs: TabMoveSource[];
+    targetTagId: string;
+    targetGroupId: string;
+    isCopy?: boolean;
+    autoMerge?: boolean;
+  }): Promise<{ processedTabIds: string[] }> {
+    const skipped = { processedTabIds: [] };
+    if (!tabs.length) return skipped;
 
-      // 如果source标签组内没有标签，则删除标签组
-      const settings = Store.settingsUtils?.settings;
-      if (settings?.[DELETE_UNLOCKED_EMPTY_GROUP]) {
-        const sourceTag = tagList?.[sourceTagIndex];
-        const sourceGroup = sourceTag?.groupList?.[sourceGroupIndex];
-        if (!sourceGroup?.tabList?.length && !sourceGroup?.isLocked) {
-          sourceTag?.groupList?.splice(sourceGroupIndex, 1);
+    const settings = await Store.settingsUtils.getSettings();
+    const tagList = await this.getTagList();
+    const targetTag = tagList.find(tag => tag.tagId === targetTagId);
+    const targetGroup = targetTag?.groupList.find(
+      group => group.groupId === targetGroupId,
+    );
+    if (!targetTag || !targetGroup) return skipped;
+
+    const selectedByGroup = new Map<string, Set<string>>();
+    for (const { groupId, tabId } of tabs) {
+      const selected = selectedByGroup.get(groupId) || new Set<string>();
+      selected.add(tabId);
+      selectedByGroup.set(groupId, selected);
+    }
+
+    const movedTabs: TabItem[] = [];
+    const nextTabLists = new Map<GroupItem, TabItem[]>();
+
+    for (const tag of tagList) {
+      if (tag.isLocked) continue;
+      for (const group of tag.groupList) {
+        const selected = selectedByGroup.get(group.groupId);
+        if (!selected || group.isLocked) continue;
+
+        const tabList = group.tabList || [];
+        const remaining = tabList.filter(tab => {
+          if (!selected.has(tab.tabId)) return true;
+          movedTabs.push(tab);
+          return isCopy;
+        });
+        if (remaining.length !== tabList.length) {
+          nextTabLists.set(group, remaining);
         }
       }
     }
+    if (!movedTabs.length) return skipped;
 
-    await this.setTagList(tagList);
+    const insertPosition = settings?.[TAB_INSERT_POSITION] || 'bottom';
+    const moveTabList = isCopy
+      ? movedTabs.map(tab => ({ ...tab, tabId: getRandomId() }))
+      : movedTabs;
+    const targetTabs = nextTabLists.get(targetGroup) || targetGroup.tabList || [];
+    nextTabLists.set(
+      targetGroup,
+      insertMovedTabs(
+        targetTabs,
+        moveTabList,
+        insertPosition,
+        autoMerge,
+        !!(targetTag.isLocked || targetGroup.isLocked),
+      ),
+    );
+
+    const nextList = tagList.map(tag => ({
+      ...tag,
+      groupList: tag.groupList.flatMap(group => {
+        const tabList = nextTabLists.get(group);
+        if (!tabList) return [group];
+        if (
+          group !== targetGroup &&
+          !tabList.length &&
+          settings?.[DELETE_UNLOCKED_EMPTY_GROUP]
+        ) {
+          return [];
+        }
+        return [{ ...group, tabList }];
+      }),
+    }));
+
+    await storage.setItem(this.storageKey, nextList);
+    this.updateTagListCache(nextList);
+    return { processedTabIds: movedTabs.map(tab => tab.tabId) };
   }
   // 标签页按名称排序
   async tabsSortbyName(sortType: string, groupId: Key, tagId: Key) {

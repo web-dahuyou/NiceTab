@@ -2,7 +2,10 @@ import { LocaleKey } from './zhCN';
 
 const ruRU: Record<LocaleKey, string> = {
   'home.treeNodeBatch.selectAll': 'Выбрать все',
-  'home.treeNodeBatch.lockedTip': 'Удаление: доступно — {editable}, заблокировано — {count}',
+  'home.treeNodeBatch.mergeTip':
+    'Выберите группу, которую хотите сохранить. В неё будут перенесены вкладки из остальных групп в списке. Заблокированная группа или группа в заблокированной категории может быть только целевой.',
+  'home.treeNodeBatch.mergeSkipped': 'Пропущено (блокировка)',
+  'home.treeNodeBatch.lockedTip': 'Заблокировано: {count}',
   'home.treeNodeBatch.removeConfirm': 'Удалить {count} групп?{locked, plural, =0 {} one { Будет пропущена # заблокированная группа.} few { Будут пропущены # заблокированные группы.} many { Будут пропущены # заблокированных групп.} other { Будет пропущено # заблокированной группы.}}',
   'home.treeNodeBatch.open.current': 'Открыть в текущем окне',
   'home.treeNodeBatch.open.newWindow': 'Открыть в новом окне',
@@ -59,6 +62,10 @@ const ruRU: Record<LocaleKey, string> = {
   'home.tabGroup.open': 'Открыть группу',
   'home.tabGroup.addGroupBefore': 'Создать группу выше',
   'home.tabGroup.addGroupAfter': 'Создать группу ниже',
+  'home.tabGroup.addTab': 'Создать вкладку',
+  'home.tabGroup.addTab.tagMissing': 'Выбранная категория больше не существует.',
+  'home.tabGroup.addTab.groupMissing': 'Группы вкладок больше нет в исходной категории.',
+  'home.tabGroup.addTab.saveFailed': 'Не удалось сохранить вкладку. Повторите попытку.',
   'home.tabGroup.tabsSortAsc': 'По названию (А→Я)',
   'home.tabGroup.tabsSortDesc': 'По названию (Я→А)',
   'home.tabGroup.tabsSortByDomain': 'По домену',

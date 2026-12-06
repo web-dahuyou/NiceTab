@@ -6,7 +6,7 @@ const zhCN = {
   'newtab.addEngine': '添加搜索引擎',
   'newtab.editEngine': '编辑搜索引擎',
   'newtab.searchPlaceholder': '输入搜索词或网址',
-  'newtab.addTab': '添加标签页',
+  'newtab.addTab': '创建标签页',
   'newtab.noGroups': '暂无星标的标签组',
   'newtab.noGroupsDesc': 'NiceTab 管理后台中星标的标签组，会在新标签页中显示。',
 };

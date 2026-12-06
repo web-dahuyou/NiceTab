@@ -16,7 +16,13 @@ import { HomeContext } from './hooks/treeData';
 import { getSelectedCounts } from './utils';
 
 const ListItem = memo(
-  ({ tabGroup }: { tabGroup: TreeDataNodeTabGroup; virtual?: boolean }) => {
+  ({
+    tabGroup,
+    onAddTab,
+  }: {
+    tabGroup: TreeDataNodeTabGroup;
+    onAddTab: (node: TreeDataNodeTabGroup) => void;
+  }) => {
     const { treeDataHook } = useContext(HomeContext);
     const {
       // selectedTagKey,
@@ -88,13 +94,20 @@ const ListItem = memo(
         onStarredChange={isStarred => handleTabGroupStarredChange(tabGroup, isStarred)}
         onDedup={() => handleTabGroupDedup(tabGroup)}
         onCopy={handleTabGroupCopy}
+        onAddTab={() => onAddTab(tabGroup)}
         onMoveTo={handleTabGroupMoveTo}
       ></TabGroup>
     );
   },
 );
 
-export default function TabGroupList({ virtual }: { virtual?: boolean }) {
+export default function TabGroupList({
+  virtual,
+  onAddTab,
+}: {
+  virtual?: boolean;
+  onAddTab: (node: TreeDataNodeTabGroup) => void;
+}) {
   const { $fmt } = useIntlUtls();
   const { treeDataHook } = useContext(HomeContext);
   const { selectedTagKey, selectedTabGroupKey, selectedTag, refreshKey } = treeDataHook;
@@ -115,7 +128,7 @@ export default function TabGroupList({ virtual }: { virtual?: boolean }) {
       offset: -180,
     } as FlatIndexLocationWithAlign;
   }, [selectedTag, selectedTabGroupKey]);
-  const [prevSelectedTagKey, setPrevSelectedTagKey] = useState(selectedTagKey);
+  const prevSelectedTagKey = useRef(selectedTagKey);
   const scrollHandler = useCallback(() => {
     if (virtual && virtuosoRef.current) {
       const index =
@@ -143,14 +156,15 @@ export default function TabGroupList({ virtual }: { virtual?: boolean }) {
   }, [virtual, selectedTag, selectedTabGroupKey]);
 
   useEffect(() => {
-    if (selectedTagKey === prevSelectedTagKey) {
+    if (selectedTagKey === prevSelectedTagKey.current) {
       scrollHandler();
-    } else {
-      setTimeout(() => {
-        setPrevSelectedTagKey(selectedTagKey);
-        scrollHandler();
-      }, 100);
+      return;
     }
+    prevSelectedTagKey.current = selectedTagKey;
+    // 切换分类时由新挂载的虚拟列表完成初始定位，避免打断它对组高度的测量。
+    if (virtual) return;
+    const timer = setTimeout(scrollHandler, 100);
+    return () => clearTimeout(timer);
   }, [selectedTagKey, selectedTabGroupKey]);
 
   return (
@@ -172,13 +186,16 @@ export default function TabGroupList({ virtual }: { virtual?: boolean }) {
 
       {virtual ? (
         <Virtuoso
+          key={selectedTagKey}
           ref={virtuosoRef}
           useWindowScroll
           initialTopMostItemIndex={initialConfig}
           overscan={12}
           increaseViewportBy={{ top: 1200, bottom: 1200 }}
           data={selectedTag?.children || []}
-          itemContent={(index, tabGroup) => <ListItem tabGroup={tabGroup}></ListItem>}
+          itemContent={(_, tabGroup) => (
+            <ListItem tabGroup={tabGroup} onAddTab={onAddTab} />
+          )}
         />
       ) : (
         (selectedTag?.children as TreeDataNodeTabGroup[])?.map(
@@ -188,7 +205,7 @@ export default function TabGroupList({ virtual }: { virtual?: boolean }) {
                 ref={tabGroup.key === selectedTabGroupKey ? selectedTabGroupRef : null}
                 key={tabGroup.key}
               >
-                <ListItem tabGroup={tabGroup} virtual={virtual}></ListItem>
+                <ListItem tabGroup={tabGroup} onAddTab={onAddTab} />
               </div>
             ),
         )

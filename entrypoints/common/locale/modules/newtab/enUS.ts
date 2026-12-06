@@ -8,7 +8,7 @@ const enUS: Record<LocaleKey, string> = {
   'newtab.addEngine': 'Add Search Engine',
   'newtab.editEngine': 'Edit Search Engine',
   'newtab.searchPlaceholder': 'Type search term or URL',
-  'newtab.addTab': 'Add Tab',
+  'newtab.addTab': 'Create Tab',
   'newtab.noGroups': 'No starred groups',
   'newtab.noGroupsDesc': 'Starred tab groups in the "NiceTab Admin Page". They will be displayed on the new tab page.',
 };

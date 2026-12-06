@@ -84,6 +84,7 @@ type TabGroupProps = GroupItem & {
   onStarredChange?: (isStarred: boolean) => void;
   onDedup?: () => void;
   onCopy?: (groupId: string) => void;
+  onAddTab?: () => void;
   onRecover?: () => void;
   // onTabChange?: (data: TabItem) => void;
   // onTabRemove?: (groupId: string, tabs: TabItem[]) => void;
@@ -114,6 +115,7 @@ function TabGroup({
   onStarredChange,
   onDedup,
   onCopy,
+  onAddTab,
   onRecover,
   onMoveTo,
 }: TabGroupProps) {
@@ -398,6 +400,8 @@ function TabGroup({
         handleGroupCopy();
       } else if (actionName === 'dedup') {
         setDedupModalVisible(true);
+      } else if (actionName === 'addTab') {
+        onAddTab?.();
       } else if (actionName === 'tabsSortAsc') {
         handleTabsSort('ascending');
       } else if (actionName === 'tabsSortDesc') {
@@ -415,6 +419,7 @@ function TabGroup({
       onChange,
       onRemove,
       onCreate,
+      onAddTab,
       onStarredChange,
       openMoveToModal,
       handleGroupCopy,
@@ -463,7 +468,8 @@ function TabGroup({
         label: $fmt(actionMap['moveTo'].labelKey),
         icon: <SendOutlined />,
         disabled: tagLocked || isLocked,
-        onClick: () => openMoveToModal?.({ groupId, tabs: selectedTabs }),
+        onClick: () =>
+          openMoveToModal?.({ sourceTagId: tagId, groupId, tabs: selectedTabs }),
       },
       {
         key: 'copyLinks',

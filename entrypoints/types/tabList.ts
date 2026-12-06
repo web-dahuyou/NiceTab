@@ -15,6 +15,9 @@ export interface GroupItem {
   isLocked?: boolean;
   isStarred?: boolean;
 }
+
+export type TabMoveSource = Pick<TabItem, 'tabId'> & Pick<GroupItem, 'groupId'>;
+
 // 分类信息
 export interface TagItem {
   tagId: string;

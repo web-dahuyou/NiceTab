@@ -23,7 +23,7 @@ import {
 } from '~/entrypoints/common/constants';
 import type { RuntimeMessageEventProps } from '~/entrypoints/types';
 
-import { initBatchRemoval } from './batchRemoval';
+import { initTabListWrite } from './tabListWrite';
 import {
   initPopup,
   initTabEventListener,
@@ -43,8 +43,8 @@ const {
 export default defineBackground(() => {
   // console.log('Hello background!', { id: browser.runtime.id });
   if (!browser.extension.inIncognitoContext) {
-    tabListUtils.requestRepair = initBatchRemoval(ids =>
-      tabListUtils.removeTabGroups(ids),
+    tabListUtils.requestWrite = initTabListWrite(request =>
+      tabListUtils.applyTabListWrite(request),
     );
   }
   initPortMessageListener();

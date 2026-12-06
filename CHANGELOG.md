@@ -6,6 +6,17 @@ For the most detailed and up-to-date release notes, see [GitHub Releases](https:
 
 ---
 
+## v3.0.9
+**Release Date:** December 7, 2026
+
+- Added right-click menus for categories and tab groups in the left Directory Tree
+- The Directory Tree now supports merging multiple selected tab groups into one group
+- The Directory Tree now scrolls automatically when a category or tab group is dragged near its top or bottom edge
+- Added a **Create Tab** action to save new tabs directly to a tab group on the List Page
+- Global Search now supports moving multiple selected tabs to another group at once
+
+---
+
 ## v3.0.8
 **Release Date:** November 23, 2026
 

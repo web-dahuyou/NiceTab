@@ -13,9 +13,14 @@ import {
 import type { TreeDataNode, TreeProps } from 'antd';
 import { DownOutlined } from '@ant-design/icons';
 import { eventEmitter, useIntlUtls } from '~/entrypoints/common/hooks/global';
-import type { TagItem, GroupItem } from '~/entrypoints/types';
-import type { TreeDataNodeUnion, MoveToCallbackProps } from './types';
+import type {
+  MoveToCallbackProps,
+  RenderTreeNodeActionProps,
+  TreeDataNodeTabGroup,
+  TreeDataNodeUnion,
+} from './types';
 import { HomeContext } from './hooks/treeData';
+import useDragScroll from './hooks/useDragScroll';
 import RenderTreeNode from './components/RenderTreeNode';
 import TreeBatchActions from './components/TreeBatchActions';
 import {
@@ -24,16 +29,16 @@ import {
   MoveToActionModal,
   DedupActionModal,
 } from './TreeNodeActionModals';
-import { getTreeData, checkAllowDrop } from './utils';
+import { checkAllowDrop } from './utils';
 
-function TreeBox() {
+function TreeBox({ onAddTab }: { onAddTab?: (node: TreeDataNodeTabGroup) => void }) {
   const { $fmt } = useIntlUtls();
   const { token } = theme.useToken();
   const { treeDataHook } = useContext(HomeContext);
   const {
     loading,
-    tagList,
     treeData,
+    selectedTagKey,
     selectedKeys,
     expandedKeys,
     setExpandedKeys,
@@ -56,12 +61,26 @@ function TreeBox() {
     closeModal,
   } = useTreeNodeAction(onTreeNodeAction);
 
+  const handleNodeAction = useCallback(
+    (props: RenderTreeNodeActionProps) => {
+      const { actionName, node } = props;
+      if (actionName === 'addTab' && node.type === 'tabGroup') {
+        onAddTab?.(node);
+        return;
+      }
+      handleTreeNodeAction(props);
+    },
+    [onAddTab, handleTreeNodeAction],
+  );
+
   const listRef = useRef<HTMLDivElement>(null);
   const treeRef = useRef<any>(null);
+  const startDragScroll = useDragScroll(listRef, treeRef);
+  const isDraggingTabGroupRef = useRef(false);
   // 多选拖拽时记录的标签组 id
   const multiDragGroupIdsRef = useRef<string[]>([]);
 
-  const [checkedGroupIds, setCheckedGroupIds] = useState<string[]>([]);
+  const [checkedGroupKeys, setCheckedGroupKeys] = useState<string[]>([]);
   const [batchBusy, setBatchBusy] = useState(false);
   const [filterList, setFilterList] = useState<string[]>([]);
   const [searchText, setSearchText] = useState<string>('');
@@ -69,16 +88,10 @@ function TreeBox() {
   const [isEditing, setIsediting] = useState<boolean>(false);
   const [treeBoxHeight, setTreeBoxHeight] = useState<number>(400);
 
-  useLayoutEffect(() => {
-    setTimeout(() => {
-      treeRef.current?.scrollTo({ key: selectedKeys[0], offset: 80 });
-    }, 100);
-  }, [refreshKey, selectedKeys]);
-
   const setSearchTextValue = useCallback((value: string) => {
     setSearchText(value);
     setSearchValue(value);
-    setCheckedGroupIds([]);
+    setCheckedGroupKeys([]);
   }, []);
 
   const onSearch = useCallback(
@@ -94,7 +107,7 @@ function TreeBox() {
 
   const onFilterChange = useCallback((values: string[]) => {
     setFilterList(values);
-    setCheckedGroupIds([]);
+    setCheckedGroupKeys([]);
   }, []);
 
   const onSearchTextChange = useCallback(
@@ -110,56 +123,93 @@ function TreeBox() {
 
   // 搜索过滤后的 treeData
   const searchTreeData = useMemo(() => {
-    const value = searchValue?.trim().toLowerCase();
-    if (!value && !filterList?.length) return treeData;
-    const isLocked = filterList.includes('isLocked');
-    const isStarred = filterList.includes('isStarred');
-    const searchTagList =
-      tagList.reduce<TagItem[]>((result, tag): TagItem[] => {
-        if (tag?.tagName?.toLowerCase().includes(value) && !isLocked && !isStarred) {
-          return [...result, tag];
-        }
+    const seen = new Set<string>();
+    const duplicate = new Set<string>();
+    for (const tag of treeData) {
+      for (const group of tag.children || []) {
+        const id = String(group.key);
+        if (seen.has(id)) duplicate.add(id);
+        seen.add(id);
+      }
+    }
 
-        const groupList =
-          tag?.groupList?.reduce<GroupItem[]>((list, group: GroupItem): GroupItem[] => {
-            const isMatch =
-              (!isLocked || group?.isLocked) && (!isStarred || group?.isStarred);
-            if (group?.groupName?.toLowerCase().includes(value) && isMatch) {
-              return [...list, group];
-            }
-            return list;
-          }, []) || [];
-        if (groupList?.length > 0) {
-          return [...result, { ...tag, groupList }];
-        } else {
-          return result;
-        }
-      }, []) || [];
-    return getTreeData(searchTagList);
-  }, [tagList, treeData, filterList, searchValue]);
+    const value = searchValue.trim().toLowerCase();
+    const locked = filterList.includes('isLocked');
+    const starred = filterList.includes('isStarred');
+    return treeData.flatMap(tag => {
+      const showAll =
+        !locked && !starred && (tag.title || '').toLowerCase().includes(value);
+      const groups: TreeDataNodeTabGroup[] = tag.children || [];
+      const children = groups.flatMap((group, groupIndex) => {
+        if (
+          !showAll &&
+          (!(group.title || '').toLowerCase().includes(value) ||
+            (locked && !group.originData.isLocked) ||
+            (starred && !group.originData.isStarred))
+        )
+          return [];
+        const id = String(group.key);
+        // 旧数据可能重复使用组 ID。勾选键和合并引用使用过滤前的位置。
+        return [
+          {
+            ...group,
+            treeKey: duplicate.has(id) ? JSON.stringify([tag.key, id, groupIndex]) : id,
+            mergeIndex: duplicate.has(id) ? groupIndex : undefined,
+          },
+        ];
+      });
+      return showAll || children.length
+        ? [{ ...tag, treeKey: tag.key, children, disableCheckbox: !children.length }]
+        : [];
+    });
+  }, [treeData, filterList, searchValue]);
 
   const visibleGroups = useMemo(
     () => searchTreeData.flatMap(tag => tag.children || []),
     [searchTreeData],
   );
+  const selectedTreeKeys = useMemo(
+    () =>
+      selectedKeys.map(
+        key =>
+          visibleGroups.find(
+            group => group.key === key && group.parentKey === selectedTagKey,
+          )?.treeKey ?? key,
+      ),
+    [selectedKeys, selectedTagKey, visibleGroups],
+  );
+  const selectedTreeKey = selectedTreeKeys[0];
+  useLayoutEffect(() => {
+    if (selectedTreeKey === undefined) return;
+    const timer = setTimeout(
+      () => treeRef.current?.scrollTo({ key: selectedTreeKey, offset: 80 }),
+      100,
+    );
+    return () => clearTimeout(timer);
+  }, [refreshKey, selectedTreeKey]);
+
   const checkedKeys = useMemo(() => {
     const groups = visibleGroups.filter(group =>
-      checkedGroupIds.includes(String(group.key)),
+      checkedGroupKeys.includes(group.treeKey),
     );
     const tags = searchTreeData.filter(
       tag =>
         tag.children?.length &&
-        tag.children.every(group => checkedGroupIds.includes(String(group.key))),
+        tag.children.every(group => checkedGroupKeys.includes(group.treeKey)),
     );
-    return [...groups, ...tags].map(node => node.key);
-  }, [searchTreeData, visibleGroups, checkedGroupIds]);
-  const selectedGroupIds = visibleGroups
-    .filter(group => checkedGroupIds.includes(String(group.key)))
-    .map(group => String(group.key));
+    return [...groups, ...tags].map(node => node.treeKey);
+  }, [searchTreeData, visibleGroups, checkedGroupKeys]);
+  const selectedGroupRefs = visibleGroups
+    .filter(group => checkedGroupKeys.includes(group.treeKey))
+    .map(group => ({
+      tagId: String(group.parentKey),
+      groupId: String(group.key),
+      ...(group.mergeIndex === undefined ? {} : { groupIndex: group.mergeIndex }),
+    }));
 
   useEffect(() => {
-    setCheckedGroupIds(ids =>
-      ids.filter(id => visibleGroups.some(group => String(group.key) === id)),
+    setCheckedGroupKeys(ids =>
+      ids.filter(id => visibleGroups.some(group => group.treeKey === id)),
     );
   }, [visibleGroups]);
 
@@ -196,6 +246,16 @@ function TreeBox() {
     return { icon: false, nodeDraggable: isNodeDraggable };
   }, [isNodeDraggable]);
 
+  const handleTreeExpand = useCallback<
+    NonNullable<TreeProps<TreeDataNodeUnion>['onExpand']>
+  >(
+    (keys, { nativeEvent }) => {
+      if (nativeEvent?.type === 'dragenter' && !isDraggingTabGroupRef.current) return;
+      setExpandedKeys(keys);
+    },
+    [setExpandedKeys],
+  );
+
   const allowTreeDrop: NonNullable<TreeProps<TreeDataNodeUnion>['allowDrop']> =
     useCallback(info => {
       if (multiDragGroupIdsRef.current.length) {
@@ -212,15 +272,16 @@ function TreeBox() {
     NonNullable<TreeProps<TreeDataNodeUnion>['onDragStart']>
   >(
     ({ node, event }) => {
+      isDraggingTabGroupRef.current = node.type === 'tabGroup';
+      startDragScroll(event.currentTarget);
       const groupIds =
         node.type === 'tabGroup' &&
-        checkedGroupIds.length > 1 &&
-        checkedGroupIds.includes(String(node.key))
+        checkedGroupKeys.length > 1 &&
+        checkedGroupKeys.includes(String(node.key))
           ? visibleGroups
               .filter(
                 group =>
-                  !group.parentData?.isLocked &&
-                  checkedGroupIds.includes(String(group.key)),
+                  !group.parentData?.isLocked && checkedGroupKeys.includes(group.treeKey),
               )
               .map(group => String(group.key))
           : [];
@@ -261,7 +322,7 @@ function TreeBox() {
       event.dataTransfer.setDragImage(preview, 0, 0);
       setTimeout(() => preview.remove(), 0);
     },
-    [$fmt, checkedGroupIds, token.colorPrimary, visibleGroups],
+    [$fmt, checkedGroupKeys, startDragScroll, token.colorPrimary, visibleGroups],
   );
   const handleTreeDragOver = useCallback<
     NonNullable<TreeProps<TreeDataNodeUnion>['onDragOver']>
@@ -269,14 +330,15 @@ function TreeBox() {
     event.dataTransfer.dropEffect = 'move';
   }, []);
   const handleTreeDragEnd = useCallback(() => {
+    isDraggingTabGroupRef.current = false;
     multiDragGroupIdsRef.current = [];
   }, []);
 
   const titleRender = useCallback(
     (node: TreeDataNodeUnion) => (
-      <RenderTreeNode node={node} onAction={handleTreeNodeAction} />
+      <RenderTreeNode node={node} onAction={handleNodeAction} />
     ),
-    [handleTreeNodeAction],
+    [handleNodeAction],
   );
 
   // 移动标签组
@@ -304,28 +366,40 @@ function TreeBox() {
     });
   };
 
-  // 阻止右键默认行为
-  const onRightClick = useCallback(
-    ({ event, node }: { event: React.MouseEvent; node: TreeDataNodeUnion }) => {
-      event?.preventDefault();
-      event?.stopPropagation();
-      // console.log('onRightClick--node', node)
-      // TODO 添加右键菜单
+  const clearProcessed = useCallback(
+    (ids: string[]) => {
+      const completed = new Set(
+        visibleGroups
+          .filter(group => ids.includes(String(group.key)))
+          .map(group => group.treeKey),
+      );
+      setCheckedGroupKeys(keys => keys.filter(key => !completed.has(key)));
     },
-    [],
+    [visibleGroups],
   );
 
   // treeNode 拖拽
   const onTreeDrop = useCallback<NonNullable<TreeProps<TreeDataNodeUnion>['onDrop']>>(
     async info => {
       const selectedGroupIds = multiDragGroupIdsRef.current;
-      multiDragGroupIdsRef.current = [];
-      const processedIds = await handleTreeNodeDrop(info, { selectedGroupIds });
+      handleTreeDragEnd();
+      const node =
+        info.node.type === 'tabGroup'
+          ? { ...info.node, key: info.node.originData.groupId }
+          : info.node;
+      const dragNode =
+        info.dragNode.type === 'tabGroup'
+          ? { ...info.dragNode, key: info.dragNode.originData.groupId }
+          : info.dragNode;
+      const processedIds = await handleTreeNodeDrop(
+        { ...info, node, dragNode },
+        { selectedGroupIds },
+      );
       if (processedIds?.length) {
-        setCheckedGroupIds(ids => ids.filter(id => !processedIds.includes(id)));
+        clearProcessed(processedIds);
       }
     },
-    [handleTreeNodeDrop],
+    [handleTreeDragEnd, handleTreeNodeDrop, clearProcessed],
   );
 
   const setTreeSearchValue = useCallback(
@@ -373,30 +447,29 @@ function TreeBox() {
         />
       </Space>
       <TreeBatchActions
-        groupIds={selectedGroupIds}
+        groupRefs={selectedGroupRefs}
         total={visibleGroups.length}
         onSelectAll={checked =>
-          setCheckedGroupIds(checked ? visibleGroups.map(group => String(group.key)) : [])
+          setCheckedGroupKeys(checked ? visibleGroups.map(group => group.treeKey) : [])
         }
-        onProcessed={ids =>
-          setCheckedGroupIds(current => current.filter(id => !ids.includes(id)))
-        }
+        onProcessed={clearProcessed}
         onBusyChange={setBatchBusy}
       />
       <div ref={listRef} className="sidebar-tree-wrapper">
         <Spin spinning={loading} size="large">
           {searchTreeData?.length > 0 ? (
-            <Tree
+            <Tree<TreeDataNodeUnion>
               ref={treeRef}
+              fieldNames={{ key: 'treeKey' }}
               checkable
               checkedKeys={checkedKeys}
               onCheck={keys => {
                 if (batchBusy) return;
                 const checked = Array.isArray(keys) ? keys : keys.checked;
-                setCheckedGroupIds(
+                setCheckedGroupKeys(
                   visibleGroups
-                    .filter(group => checked.includes(group.key))
-                    .map(group => String(group.key)),
+                    .filter(group => checked.includes(group.treeKey))
+                    .map(group => group.treeKey),
                 );
               }}
               virtual={true}
@@ -408,16 +481,18 @@ function TreeBox() {
               autoExpandParent
               defaultExpandAll
               expandedKeys={expandedKeys}
-              selectedKeys={selectedKeys}
+              selectedKeys={selectedTreeKeys}
               treeData={searchTreeData}
               titleRender={titleRender}
-              onExpand={setExpandedKeys}
-              onSelect={onSelect}
+              onExpand={handleTreeExpand}
+              onSelect={(keys, { node }) => {
+                const key = node.type === 'tabGroup' ? node.originData.groupId : node.key;
+                onSelect(keys.length ? [key] : [], { node: { ...node, key } });
+              }}
               onDragStart={handleTreeDragStart}
               onDragOver={handleTreeDragOver}
               onDragEnd={handleTreeDragEnd}
               onDrop={onTreeDrop}
-              onRightClick={onRightClick}
             />
           ) : (
             <div className="no-data">

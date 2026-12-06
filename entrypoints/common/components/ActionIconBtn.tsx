@@ -6,6 +6,7 @@ import {
 } from '~/entrypoints/common/style/Common.styled';
 
 export interface ActionBtnProps {
+  as?: 'button';
   className?: string;
   label?: string;
   btnStyle?: ActionBtnStyle;
@@ -17,6 +18,7 @@ export interface ActionBtnProps {
 }
 
 export default function ActionIconBtn({
+  as,
   className,
   label,
   btnStyle = 'icon',
@@ -33,6 +35,10 @@ export default function ActionIconBtn({
 
   return btnStyle === 'icon' ? (
     <StyledActionIconBtn
+      as={as}
+      type={as === 'button' ? 'button' : undefined}
+      disabled={as === 'button' ? disabled : undefined}
+      aria-label={as === 'button' ? label : undefined}
       className={classNames(className, disabled && 'disabled')}
       title={label}
       $size={size}

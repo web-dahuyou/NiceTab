@@ -2,7 +2,10 @@ import { LocaleKey } from './zhCN';
 
 const enUS: Record<LocaleKey, string> = {
   'home.treeNodeBatch.selectAll': 'Select All',
-  'home.treeNodeBatch.lockedTip': 'Remove: {editable} available, {count} locked',
+  'home.treeNodeBatch.mergeTip':
+    'Choose the tab group to keep. Tabs from the other groups listed here will move into it. A locked group or a group in a locked category can only be the target.',
+  'home.treeNodeBatch.mergeSkipped': 'Skipped (locked)',
+  'home.treeNodeBatch.lockedTip': '{count} locked',
   'home.treeNodeBatch.removeConfirm': 'Remove {count} tab groups?{locked, plural, =0 {} one { # locked tab group will be skipped.} other { # locked tab groups will be skipped.}}',
   'home.treeNodeBatch.open.current': 'Open in Current Window',
   'home.treeNodeBatch.open.newWindow': 'Open in New Window',
@@ -59,6 +62,10 @@ const enUS: Record<LocaleKey, string> = {
   'home.tabGroup.open': 'Open Group',
   'home.tabGroup.addGroupBefore': 'Create Group Before',
   'home.tabGroup.addGroupAfter': 'Create Group After',
+  'home.tabGroup.addTab': 'Create Tab',
+  'home.tabGroup.addTab.tagMissing': 'The destination category no longer exists.',
+  'home.tabGroup.addTab.groupMissing': 'The tab group is no longer in its original category.',
+  'home.tabGroup.addTab.saveFailed': 'Could not save the tab. Try again.',
   'home.tabGroup.tabsSortAsc': 'Title Ascending',
   'home.tabGroup.tabsSortDesc': 'Title Descending',
   'home.tabGroup.tabsSortByDomain': 'Sort by Domain',

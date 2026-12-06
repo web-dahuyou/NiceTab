@@ -4,7 +4,7 @@
   中文 | <a href="./CONTRIBUTING.md">English</a> | <a href="./CONTRIBUTING-ru.md">Русский</a>
 </p>
 
-开始前阅读 [架构文档](ARCHITECTURE.md)，了解运行上下文和数据流。使用 Agent 协作时，从 `AGENTS.md` 进入共享工作约束；具体开发检查清单维护在 `.claude/skills`。
+首次开发可从[环境与启动](#环境与启动)开始。修改界面前看[导入顺序与组件复用](#导入顺序与组件复用)，提交前按[验证与构建](#验证与构建)选择检查。运行上下文和数据流见[架构文档](ARCHITECTURE.md)。与 Agent 协作时，从仓库根目录的 `AGENTS.md` 进入项目约定和技能。
 
 ## 单元测试
 
@@ -25,8 +25,8 @@ pnpm test:coverage
 
 ### 测试文件约定
 
-- 测试文件放在源文件同级的 `__tests__` 目录下，命名为 `<模块名>.test.ts`。
-- 覆盖率范围主要为 `entrypoints/common/` 下的工具函数和 storage 模块。
+- 测试放在源文件同级的 `__tests__/`，使用 `*.test.ts`，包含 JSX 的用例使用 `*.test.tsx`。
+- 可按改动运行组件、后台或存储的已有测试。覆盖率报告单独按 `vitest.config.ts` 中对 `entrypoints/common/` 的包含与排除规则统计。
 
 ```
 entrypoints/common/storage/
@@ -55,7 +55,7 @@ entrypoints/common/storage/
    ```bash
    git checkout -b dev-your-awesome-code origin/dev
    ```
-4. 提交修改（注意 [commit message规范](https://github.com/angular/angular/blob/main/contributing-docs/commit-message-guidelines.md)）。
+4. 提交修改（注意 [commit message规范](https://github.com/angular/angular/blob/main/contributing-docs/commit-message-guidelines.md?plain=1)）。
   注意：提交之前建议执行 `pnpm compile` 命令检查下 typescript 类型
    ```bash
    pnpm compile
@@ -125,26 +125,29 @@ export default defineRunnerConfig({
 
 如果希望每次启动项目时，都使用上次保存的用户数据，可以参考 [官方文档-persist-data](https://wxt.dev/guide/essentials/config/browser-startup.html#persist-data) 进行持久化存储即可。
 
-```js
-// <rootDir>/web-ext.config.ts
+在本机的 `web-ext.config.ts` 中选用对应系统的示例。
 
+**macOS / Linux**
+
+```ts
 import { defineRunnerConfig } from 'wxt';
 
-// Mac/Linux
 export default defineRunnerConfig({
-   chromiumArgs: ['--user-data-dir=./.wxt/chrome-data'],
+  chromiumArgs: ['--user-data-dir=./.wxt/chrome-data'],
 });
-
-// Windows
-import path from 'path';
-export default defineRunnerConfig({
-   // 在Windows上，路径必须是绝对的
-   chromiumProfile: path.resolve('.wxt\\chrome-data'),
-   keepProfileChanges: true
-})
 ```
 
-以上 Mac/Linux 和 Windows 配置是两种替代方案，请按操作系统选用，在同一个配置文件中只保留一个 `export default`。
+**Windows**
+
+```ts
+import { resolve } from 'node:path';
+import { defineRunnerConfig } from 'wxt';
+
+export default defineRunnerConfig({
+  chromiumProfile: resolve('.wxt/chrome-data'),
+  keepProfileChanges: true,
+});
+```
 
 ## 环境与启动
 
@@ -163,7 +166,7 @@ pnpm dev:firefox
 
 ## 浏览器启动与本地数据
 
-`web-ext.config.ts` 管理本地启动器，目前使用 `.wxt/chrome-data` 保存 Chromium 开发数据。找不到浏览器时，在本地配置合适的 `binaries`；涉及配置修改时，Agent 仍须先获得确认。不要把个人浏览器绝对路径提交为公共默认值。
+`web-ext.config.ts` 是由 Git 忽略的本机启动配置。上面的示例将 Chromium 开发数据保存在 `.wxt/chrome-data`，实际目录取决于本机配置。需要指定浏览器时在本机设置 `binaries`。Agent 修改配置前须获得确认，个人浏览器路径只保存在本机。
 
 开发 Profile 可能保留真实标签数据。使用临时数据验证删除、导入覆盖、恢复后移除和远程同步。扩展权限、快捷键及各浏览器 Manifest 差异在 `wxt.config.ts` 中定义。
 
@@ -179,6 +182,18 @@ pnpm dev:firefox
 - **消息与刷新：** 明确本页面刷新和跨上下文通知；mitt 与 React Context 不跨窗口。新增 runtime 消息同步更新类型、发送方和接收方。详细流程见 `.claude/skills/nicetab-dev/references/messages.md`。
 - **业务约束：** 修改层级操作时保留中转站、锁定、星标顺序、去重和失败项目处理，见 `.claude/skills/nicetab-dev/references/checklist.md`。不要把未验证的设计意图写成已经实现的保证。
 - **文案与日志：** 用户可见文本通过 locale 资源提供；保留必要的错误处理和诊断日志，避免记录令牌等凭证。Agent 删除新增日志前遵循项目确认规则。涉及文件名日期时优先沿用 dayjs 和 `YYYY-MM-DD_HHmmss` 格式。
+
+### 导入顺序与组件复用
+
+新增或修改 import 时，依次放第三方包、项目公共模块、父目录和同目录导入。类型导入随来源归组，样式与初始化脚本保留执行顺序。
+
+先从相邻界面的文案键或组件名查找调用点，再读组件参数。例如搜 `ActionBtnList` 可以同时找到首页和弹出面板的标签组工具栏。两处共用按钮列表，各自决定动作、禁用条件与回调。跨页面组件及查找示例见 `.claude/skills/nicetab-dev/references/shared-ui.md`。
+
+```sh
+rg -n 'ActionBtnList|toMenuItems' entrypoints -g '*.tsx' -g '!**/__tests__/**'
+```
+
+新增界面代码时，页面专用组件和 hook 放在所属功能目录。管理子页之间共享的布局可参考 `entrypoints/options/components/`，跨扩展入口使用的基础组件可参考 `entrypoints/common/components/`。判断已有组件的影响范围时，以实际调用方为准。
 
 ## 国际化与文档
 
@@ -204,7 +219,7 @@ UI 资源在 `entrypoints/common/locale/modules/`，现有语言为 `zhCN.ts`、
 | `pnpm build` / `pnpm build:firefox`      | 构建 Chromium／Firefox 扩展 |
 | `pnpm zip` / `pnpm zip:firefox`          | 生成对应浏览器安装包        |
 
-`pnpm lint` 会自动修复；使用前确认修改范围。纯文档改动检查路径、链接、Markdown 和各语言一致性即可，不必运行全部应用测试。新增功能不要求 Agent 主动新增测试；用户明确要求时按 `.claude/skills/unit-test/SKILL.md` 编写。
+`pnpm lint` 会自动修改文件。纯文档改动检查路径、链接、Markdown 和对应译本。新增功能先完成实现，再补充覆盖新行为的用例并运行相关测试。仓库中的 `.claude/skills/unit-test/SKILL.md` 给出了组件、存储和浏览器消息的测试示例。
 
 测试放在源文件同级 `__tests__/`，命名为 `*.test.ts` 或 `*.test.tsx`。Vitest 通过 `WxtVitest()` 集成 WXT，覆盖率范围以 `vitest.config.ts` 为准。单元测试的浏览器 mock 不等于真实浏览器验证。
 

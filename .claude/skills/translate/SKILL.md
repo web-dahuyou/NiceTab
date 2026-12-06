@@ -9,8 +9,8 @@ description: NiceTab 界面文案与现有多语言文档的翻译维护；新�
 
 ## 更新流程
 
-1. 查找同模块已有文案及调用处，理解按钮、状态、提示或说明的语境。
-2. UI 文案在 `entrypoints/common/locale/modules/` 的相应模块中修改。以 `zhCN.ts` 的键和语义为基准，同步 `zhTW.ts`、`enUS.ts`、`ruRU.ts`，再核对模块的 `index.ts` 语言映射和 `modules/index.ts` 汇总入口。逐一检查键和参数。React 组件沿用 `useIntlUtls().$fmt`，非 React 调用可参考 `entrypoints/common/utils/locale.ts` 的 `getLocaleMessages()`。
+1. 先搜通用模块和对应业务模块的中文文案，再按键查实际调用处。例如在仓库根目录运行 `rg -n -F '更多' entrypoints/common/locale/modules -g zhCN.ts`，再运行 `rg -n -F 'common.more' entrypoints -g '*.tsx'`。同义且同用途的操作复用已有键，例如 `common.more`。包含数量、锁定条件或操作对象的提示留在业务模块，例如 `home.treeNodeBatch.removeConfirm`。
+2. UI 文案在 `entrypoints/common/locale/modules/` 的相应模块中修改。以 `zhCN.ts` 的键和语义为基准，同步 `zhTW.ts`、`enUS.ts`、`ruRU.ts`。已有模块的语言映射在本模块 `index.ts`，新模块还需接入 `modules/index.ts` 的汇总。各模块展开为同一个消息表，新增键时检查完整键名是否已有定义。
 3. Manifest 文案在 `public/_locales/zh_CN`、`zh_TW`、`en`、`ru` 的 `messages.json` 中维护，保留消息键及浏览器占位符格式。
 4. 文档只同步已有的语言版本、语言切换链接和示例；保留原有 `<p>` 中的 `<a href="./文件.md">` 切换形式。`CONTRIBUTING` 目前为中／英／俄，`ARCHITECTURE` 为英／俄；Changelog 按项目约定只维护中／英 Markdown。
 5. 保留变量名、ICU 分支含义、链接和技术标识。对比各语言的键、插值参数及实际使用场景，必要时检查界面中的长度与换行。
@@ -18,6 +18,17 @@ description: NiceTab 界面文案与现有多语言文档的翻译维护；新�
 公开文档的链接及静态 HTML 生成约束见 [项目文档维护规范](../../../CLAUDE.md#文档维护)。翻译时不要将源码路径或 Agent 技能文件改成会被递归打包的 Markdown 链接。
 
 仓库路径均相对根目录；译文参考对应模块现有文本，而非个人目录或外部插件。
+
+## 按调用位置格式化
+
+- React 组件用 [useIntlUtls](../../../entrypoints/common/hooks/global.ts)。无参数时写 `$fmt('common.more')`。有参数时将 `values` 放在第一个参数对象内，例如目录树的 `$fmt({ id: 'common.selectedGroupCount', values: { count: groupIds.length } })`。第二个参数用于 `capitalize` 等格式选项。
+- React 以外，[getLocaleMessages()](../../../entrypoints/common/utils/locale.ts) 按当前设置异步读取原始消息表，适合直接取无参数的文本。带插值或复数时，用 [getCreatedIntl](../../../entrypoints/common/locale/index.ts) 取得对应语言的格式化器。例如[同步错误提示](../../../entrypoints/common/storage/syncUtils.ts)先生成动作名，再传给带参数的消息：
+
+  ```ts
+  const intl = getCreatedIntl(settings.language || defaultLanguage);
+  const action = intl.formatMessage({ id: 'common.sync' });
+  const message = intl.formatMessage({ id: 'common.actionFailed' }, { action });
+  ```
 
 ## 核心术语
 

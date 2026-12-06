@@ -23,6 +23,9 @@ import {
 } from '@ant-design/icons';
 // import { BiFolder, BiFolderOpen, BiFolderPlus } from 'react-icons/bi';
 import { LuFolderClosed, LuFolderOpen, LuFolderPlus } from 'react-icons/lu';
+
+import type { LocaleKeys } from '~/entrypoints/common/locale';
+import type { TabItem } from '~/entrypoints/types';
 import { useIntlUtls } from '~/entrypoints/common/hooks/global';
 import useGlobalSelectionBox, {
   StyledSelectionBox,
@@ -53,6 +56,8 @@ import {
   defaultSidebarWidth,
   defaultRightPanelWidth,
 } from '~/entrypoints/options/Layout.styled';
+
+import HotkeyList from '../components/HotkeyList';
 import {
   StyledSidebarWrapper,
   StyledMainWrapper,
@@ -62,7 +67,6 @@ import ToggleLockedBtn from './components/ToggleLockedBtn';
 import RightPanel from './rightPanel/RightPanel';
 import SearchTabsBtn from './components/SearchTabsBtn';
 import SortingBtns from './components/SortingBtns';
-import HotkeyList from '../components/HotkeyList';
 // import StickyFooter from '~/entrypoints/common/components/StickyFooter';
 // import Footer from './footer/index';
 import { useTreeData, HomeContext } from './hooks/treeData';
@@ -71,8 +75,13 @@ import useHotkeys from './hooks/hotkeys';
 import { getSelectedCounts } from './utils';
 import TreeBox from './TreeBox';
 import TabGroupList from './TabGroupList';
+import TabItemEditModal from './TabItemEditModal';
+import type { TreeDataNodeTabGroup } from './types';
 // import FooterFloatButton from './components/FooterFloatButton';
 // const { TAB_COUNT_THRESHOLD } = ENUM_SETTINGS_PROPS;
+
+type AddTabTarget = { tagId: string; groupId: string };
+const emptyTab: TabItem = { tabId: '', title: '', url: '' };
 
 export default function Home() {
   const { token } = theme.useToken();
@@ -87,11 +96,32 @@ export default function Home() {
     refreshTreeData,
     handleTagCreate,
     handleTagChange,
+    handleTabItemAdd,
     handleHotkeyAction,
   } = treeDataHook || {};
 
   // 事件监听
   useCustomEventListener(treeDataHook);
+
+  const [addTabTarget, setAddTabTarget] = useState<AddTabTarget | null>(null);
+  const [addTabError, setAddTabError] = useState<LocaleKeys>();
+
+  const handleAddTabOpen = useCallback((node: TreeDataNodeTabGroup) => {
+    setAddTabError(undefined);
+    setAddTabTarget({ tagId: node.parentKey, groupId: node.originData.groupId });
+  }, []);
+
+  const handleAddTabConfirm = async (tab: TabItem) => {
+    if (!addTabTarget) return;
+    setAddTabError(undefined);
+    const { tagId, groupId } = addTabTarget;
+    const result = await handleTabItemAdd(tagId, groupId, tab);
+    if (result === 'success') {
+      setAddTabTarget(null);
+    } else {
+      setAddTabError(`home.tabGroup.addTab.${result}`);
+    }
+  };
 
   const { hotkeyList } = useHotkeys({ onAction: handleHotkeyAction });
 
@@ -371,14 +401,14 @@ export default function Home() {
                 </div>
 
                 {/* 分类和标签组列表 */}
-                <TreeBox></TreeBox>
+                <TreeBox onAddTab={handleAddTabOpen} />
               </>
             }
           />
 
           {/* 标签组和标签页列表 */}
           <div ref={multiSelectContainerRef} id="tab-group-list-panel">
-            <TabGroupList virtual={virtualMap.tabList}></TabGroupList>
+            <TabGroupList virtual={virtualMap.tabList} onAddTab={handleAddTabOpen} />
           </div>
 
           {/* 右侧面板 */}
@@ -397,6 +427,18 @@ export default function Home() {
         </StickyFooter> */}
 
         {/* <FooterFloatButton></FooterFloatButton> */}
+
+        {addTabTarget && (
+          <TabItemEditModal
+            visible
+            data={emptyTab}
+            type="add"
+            title={$fmt('home.tabGroup.addTab')}
+            error={addTabError && $fmt(addTabError)}
+            onOk={handleAddTabConfirm}
+            onCancel={() => setAddTabTarget(null)}
+          />
+        )}
 
         {/* 清空全部提示 */}
         <Modal

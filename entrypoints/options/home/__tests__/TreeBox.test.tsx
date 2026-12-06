@@ -1,17 +1,24 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, screen } from '@testing-library/react';
 import type { TreeProps } from 'antd';
-import type { ContextType } from 'react';
+import { isValidElement, type ContextType } from 'react';
 import { IntlProvider } from 'react-intl';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import commonMessages from '~/entrypoints/common/locale/modules/common/enUS';
 import type { TagItem } from '~/entrypoints/types';
 import { HomeContext } from '../hooks/treeData';
-import type { TreeDataNodeUnion } from '../types';
+import type {
+  RenderTreeNodeProps,
+  TreeDataNodeTabGroup,
+  TreeDataNodeUnion,
+} from '../types';
 import { getTreeData } from '../utils';
 import TreeBox from '../TreeBox';
 
-const { captureTree } = vi.hoisted(() => ({ captureTree: vi.fn() }));
+const { captureTree, handleTreeNodeAction } = vi.hoisted(() => ({
+  captureTree: vi.fn(),
+  handleTreeNodeAction: vi.fn(),
+}));
 vi.mock('antd', async importOriginal => {
   const actual = await importOriginal<typeof import('antd')>();
   const { forwardRef } = await import('react');
@@ -28,13 +35,15 @@ vi.mock('../hooks/treeData', async () => {
   return { HomeContext: createContext(null) };
 });
 vi.mock('../components/TreeBatchActions', () => ({
-  default: ({ groupIds }: { groupIds: string[] }) => (
-    <output aria-label="Selected groups">{groupIds.join(',')}</output>
+  default: ({ groupRefs }: { groupRefs: { groupId: string }[] }) => (
+    <output aria-label="Selected groups">
+      {groupRefs.map(group => group.groupId).join(',')}
+    </output>
   ),
 }));
 vi.mock('../components/RenderTreeNode', () => ({ default: () => null }));
 vi.mock('../TreeNodeActionModals', () => ({
-  useTreeNodeAction: () => ({}),
+  useTreeNodeAction: () => ({ onAction: handleTreeNodeAction }),
   MoveToActionModal: () => null,
   RemoveActionModal: () => null,
   DedupActionModal: () => null,
@@ -85,12 +94,12 @@ function eventNode(node: TreeDataNodeUnion, pos: string): Drop['node'] {
   };
 }
 
-function renderTreeBox() {
+function mountTreeBox(list: TagItem[], onAddTab?: (node: TreeDataNodeTabGroup) => void) {
   const handleTreeNodeDrop = vi.fn(async () => ['a', 'b']);
   type Home = ContextType<typeof HomeContext>;
   const treeDataHook: Partial<Home['treeDataHook']> = {
-    treeData: data,
-    tagList,
+    treeData: getTreeData(list),
+    tagList: list,
     selectedKeys: [],
     handleTreeNodeDrop,
   };
@@ -103,10 +112,15 @@ function renderTreeBox() {
       }}
     >
       <HomeContext.Provider value={{ treeDataHook } as Home}>
-        <TreeBox />
+        <TreeBox onAddTab={onAddTab} />
       </HomeContext.Provider>
     </IntlProvider>,
   );
+  return handleTreeNodeDrop;
+}
+
+function renderTreeBox(onAddTab?: (node: TreeDataNodeTabGroup) => void) {
+  const handleTreeNodeDrop = mountTreeBox(tagList, onAddTab);
   const onCheck = currentTree().onCheck!;
   const selected = ['a', 'b', 'blocked'];
   act(() => onCheck(selected, {} as Parameters<typeof onCheck>[1]));
@@ -143,6 +157,28 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+it('新增标签页走共用弹窗，移动标签组继续走原操作处理', () => {
+  const onAddTab = vi.fn();
+  renderTreeBox(onAddTab);
+  const node = data[0].children![0];
+  const title = currentTree().titleRender?.(node);
+  if (!isValidElement<RenderTreeNodeProps>(title)) throw new Error('未渲染目录树节点');
+
+  const addAction = { actionName: 'addTab', actionType: 'tabGroup', node } as const;
+  act(() => title.props.onAction?.(addAction));
+
+  expect(onAddTab).toHaveBeenCalledOnce();
+  expect(onAddTab).toHaveBeenCalledWith(node);
+  expect(handleTreeNodeAction).not.toHaveBeenCalled();
+
+  const moveAction = { actionName: 'moveTo', actionType: 'tabGroup', node } as const;
+  act(() => title.props.onAction?.(moveAction));
+
+  expect(handleTreeNodeAction).toHaveBeenCalledOnce();
+  expect(handleTreeNodeAction).toHaveBeenCalledWith(moveAction);
+  expect(onAddTab).toHaveBeenCalledOnce();
 });
 
 it('拖动已勾选组时显示可移动数量、偏移和移动效果，成功后保留未处理项', async () => {
@@ -190,4 +226,19 @@ it('勾选多组后拖动未勾选组，仍按单组处理', async () => {
     selectedGroupIds: [],
   });
   expect(screen.getByLabelText('Selected groups').textContent).toBe('a,b,blocked');
+});
+
+it('勾选一个分类的旧同 ID 组时只提交这个节点', () => {
+  mountTreeBox([
+    { ...tagList[0], groupList: [group('shared'), group('a')] },
+    { ...tagList[1], groupList: [group('shared')] },
+  ]);
+  const tree = currentTree();
+  const keyField = tree.fieldNames!.key!;
+  const first = tree.treeData![0].children![0];
+  const second = tree.treeData![1].children![0];
+  const key = Reflect.get(first, keyField);
+  expect(key).not.toBe(Reflect.get(second, keyField));
+  act(() => tree.onCheck!([key], {} as Parameters<NonNullable<Tree['onCheck']>>[1]));
+  expect(screen.getByLabelText('Selected groups').textContent).toBe('shared');
 });

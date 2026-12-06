@@ -12,7 +12,7 @@ import SyncWebDAVUtils from './syncWebDAVUtils';
 import StateUtils from './stateUtils';
 import NewTabUtils from './newTabUtils';
 import SnapshotUtils from './snapshotUtils';
-import IncognitoUtils, { INCOGNITO_REMOVE_GROUPS_PREFIX } from './incognitoUtils';
+import IncognitoUtils, { INCOGNITO_TAB_LIST_WRITE_PREFIX } from './incognitoUtils';
 
 Store.settingsUtils = new SettingsUtils();
 Store.themeUtils = new ThemeUtils();
@@ -58,16 +58,21 @@ export function initTabListStorageListener(callback: (tabList: TagItem[]) => voi
   });
 }
 
-// 无痕删除请求使用独立的动态键，按前缀订阅 local 存储的变化。
-export function initIncognitoRemovalStorageListener(
-  callback: (id: string, groupIds: unknown) => Promise<void>,
+// 隐私窗口的写入请求使用独立键，由普通后台处理。
+export function initIncognitoTabListWriteListener(
+  callback: (id: string, request: unknown) => Promise<void>,
 ) {
   const onChanged = async (changes: Record<string, Storage.StorageChange>) => {
     for (const [key, { newValue }] of Object.entries(changes)) {
-      if (!key.startsWith(INCOGNITO_REMOVE_GROUPS_PREFIX)) continue;
-      if (!newValue || typeof newValue !== 'object' || !('groupIds' in newValue))
-        continue;
-      await callback(key.slice(INCOGNITO_REMOVE_GROUPS_PREFIX.length), newValue.groupIds);
+      if (!key.startsWith(INCOGNITO_TAB_LIST_WRITE_PREFIX)) continue;
+      if (!newValue || typeof newValue !== 'object' || !('request' in newValue)) continue;
+      const id = key.slice(INCOGNITO_TAB_LIST_WRITE_PREFIX.length);
+      try {
+        await callback(id, newValue.request);
+      } finally {
+        await browser.storage.local.remove(key);
+        await incognitoUtils.removeResult(id);
+      }
     }
   };
   browser.storage.local.onChanged.addListener(onChanged);

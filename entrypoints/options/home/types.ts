@@ -1,7 +1,7 @@
 import type { TreeDataNode } from 'antd';
 
 import type { OpenMode } from '~/entrypoints/common/openUtils';
-import { TagItem, GroupItem, TabItem } from '~/entrypoints/types';
+import type { TagItem, GroupItem, TabItem, TabMoveSource } from '~/entrypoints/types';
 import type { DragData } from '~/entrypoints/common/components/DndComponent';
 
 export type TreeDataNodeTabGroup = TreeDataNode & {
@@ -48,7 +48,10 @@ export interface MoveDataProps {
   groupIds?: string[];
   tagId?: string;
   groupId?: string;
+  sourceTagId?: string;
   tabs?: TabItem[];
+  // 全局搜索多选的标签页，可来自不同标签组，需携带来源 groupId
+  selectedTabs?: TabMoveSource[];
 }
 
 // 移动后的目标数据
@@ -115,7 +118,7 @@ export type TagActionName =
   | 'sortByCreateTimeDesc';
 
 // 标签组操作
-// remove-删除 rename-重命名 restore-恢复 lock-锁定 star-星标 recover-从回收站复原到列表页 clone-克隆 copyLinks-复制链接 dedup-去重
+// remove-删除 rename-重命名 restore-恢复 lock-锁定 star-星标 recover-从回收站复原到列表页 clone-克隆 copyLinks-复制链接 dedup-去重 addTab-在当前标签组内添加标签页
 // moveTo-移动/发送到 tabsSortAsc-标签组内排序升序 tabsSortDesc-标签组内排序降序 addGroupBefore-在当前标签组前添加一个标签组 addGroupAfter-在当前标签组后添加一个标签组
 export type GroupActionName =
   | 'remove'
@@ -131,7 +134,8 @@ export type GroupActionName =
   | 'tabsSortDesc'
   | 'tabsSortByDomain'
   | 'addGroupBefore'
-  | 'addGroupAfter';
+  | 'addGroupAfter'
+  | 'addTab';
 
 // 标签页操作
 export type TabActionName = 'open' | 'remove' | 'clone' | 'copyLinks' | 'moveTo';

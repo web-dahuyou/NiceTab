@@ -2,6 +2,8 @@
 
 按功能查找入口和写入位置时，从下表开始。模块边界与流程见 [架构文档](../../ARCHITECTURE.md)，代码规范见 [贡献指南](../../CONTRIBUTING-zh.md)，实施步骤见 [nicetab-dev](../skills/nicetab-dev/SKILL.md)。
 
+查找界面控件时，先看[跨页面组件与复用](../skills/nicetab-dev/references/shared-ui.md)。其中列出了多个页面实际使用的组件，以及从文案键或相邻控件追到组件实现的方法。
+
 ## 先区分三类数据
 
 - **保存列表**存于 `local:tabList`，层级为 `TagItem → GroupItem → TabItem`，使用独立的字符串 ID。

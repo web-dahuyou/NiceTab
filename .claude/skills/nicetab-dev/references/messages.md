@@ -10,7 +10,7 @@
 | `eventEmitter`（mitt） | 当前 JS 上下文中的组件通知，不跨窗口或后台   | `entrypoints/common/hooks/global.ts`；Home 自有事件见 `entrypoints/options/home/hooks/homeCustomEvent.ts` |
 | `storage.watch`        | 存储变更通知；接收者需注册监听并更新自身状态 | `entrypoints/common/storage/index.ts` 的 `init*StorageListener`                                           |
 | `sendRuntimeMessage`   | 扩展上下文间的动作和状态消息                 | `entrypoints/common/utils/runtimeMsg.ts`                                                                  |
-| `browser.runtime.connect` | 通过命名 Port 向后台提交请求并接收业务结果 | `entrypoints/background/portMessage.ts`、`entrypoints/background/batchRemoval.ts` |
+| `browser.runtime.connect` | 通过命名 Port 向后台提交请求并接收业务结果 | `entrypoints/background/portMessage.ts`、`entrypoints/background/tabListWrite.ts` |
 | `sendTabMessage`       | 向浏览器标签页中的内容脚本发送消息           | `entrypoints/common/tabs.ts`                                                                              |
 
 以上源码路径均相对仓库根目录。
@@ -29,7 +29,7 @@
 
 - **恢复快照和修改定时历史上限**由快照页和设置页调用 `requestSnapshotAction()`。后台 `portMessage.ts` 验证管理页来源及请求参数。恢复回执为 `success`、`partial` 或 `failed`。降低上限需要裁剪记录时，后台返回待裁剪的记录 ID，页面确认后按这批 ID 再提交。
 - **网页内搜索打开保存条目**由 `openUtils.ts` 的 `openSearchTabsFromPage()` 发出。后台按保存条目 ID 读取 URL，取得发起窗口并执行所选打开模式，返回 `processedIds` 与失败状态。
-- **批量删除**由 `requestTabGroupRemoval()` 决定执行路径。走后台 Port 时，`background/batchRemoval.ts` 返回实际删除的 `removedIds` 或错误。无痕上下文通过存储传请求与回执。
+- **目录树合并、批量删除和旧数据修复**通过 `tabListUtils.requestWrite()` 提交。普通扩展页面可在列表写锁内执行，网页内容脚本通过 Port 提交，split 隐私环境通过临时存储传递请求与回执。普通后台将请求串行执行，返回 `processedIds` 或错误。
 - 保留调用方断开后的处理。以快照恢复为例，管理页关闭或重载会断开 Port，已经开始的恢复仍由后台执行，窗口恢复状态在 `finally` 清理。
 
 ## 标签页消息

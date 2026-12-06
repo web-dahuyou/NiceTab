@@ -8,13 +8,15 @@
 
 The extension follows WXT's entrypoint-based architecture with these key directories:
 
-- **entrypoints/background/**: Background service worker handling extension lifecycle, tab events, badges, and popup initialization
+- **entrypoints/background/** handles the extension lifecycle, tab events, badges and popup initialization.
 - **entrypoints/popup/**: Popup panel UI (displayed on extension icon click)
-- **entrypoints/options/**: Main dashboard UI with sub-pages for List, Settings, Import/Export, Sync, and Recycle Bin
-- **entrypoints/content/**: Content scripts for webpage context menu integration
-- **entrypoints/common/**: Shared utilities, storage management, hooks, and constants
+- **entrypoints/options/** hosts the dashboard and its routes for saved tabs, settings, import/export, sync, the recycle bin and snapshots.
+- **entrypoints/content/** mounts global search and the send-target dialog inside a Shadow DOM on web pages.
+- **entrypoints/common/** contains shared UI components, hooks, browser operations and storage utilities.
 - **entrypoints/nice-newtab/**: Custom new-tab UI; background redirects browser new-tab URLs according to settings
 - **entrypoints/types/**: TypeScript type definitions for the entire extension
+
+The dashboard, popup, new-tab page and content script each mount their own `Root` for theme, locale and messages. The dashboard and popup both render tab-group actions with `ActionBtnList`. The home page supplies actions for saved groups, while the popup supplies actions for live browser groups. Within the dashboard, several routes share `entrypoints/options/components/SidebarLayout.tsx` and apply their own styles.
 
 ### Data Management
 
@@ -24,7 +26,7 @@ The extension uses WXT's storage wrapper over browser storage, with structured u
 - **settingsUtils**: Manages user preferences and settings
 - **syncUtils**: Handles GitHub/Gitee Gists synchronization
 - **syncWebDAVUtils**: Handles WebDAV synchronization
-- **recycleBinUtils**: Manages deleted items for recovery
+- **recycleUtils** manages deleted items. This is the instance exported by `entrypoints/common/storage/index.ts`; its class is `RecycleBinUtils`.
 - **themeUtils**: Manages theme/color preferences
 - **stateUtils**: Manages application state
 - **snapshotUtils**: Manages versioned snapshots and migration
@@ -65,8 +67,8 @@ Key permissions configured in `wxt.config.ts`:
 - `tabs`: For tab management
 - `contextMenus`: For right-click menu
 - `tabGroups`: For browser's native tab groups
-- `commands`: Chrome-only for keyboard shortcuts
-- `alarms`: For auto-sync scheduling
+- The Chromium build includes `commands` in its permissions list. Both builds declare keyboard shortcuts in the manifest’s `commands` section.
+- `alarms` schedules automatic sync and snapshot capture.
 - `scripting`: For content script injection
 
 Firefox has conditional permissions due to API differences.
@@ -96,7 +98,7 @@ The options page (`entrypoints/options/`) contains:
 - **importExport/**: Import/export functionality
 - **sync/**: Remote sync configuration (Gists/WebDAV)
 - **recycleBin/**: Deleted items recovery
-- **snapshots/**: Manual snapshot history and latest automatic snapshot
+- **snapshots/** shows manual snapshots, scheduled window history and the latest automatic snapshot.
 
 ### Important Hooks
 
@@ -134,13 +136,12 @@ browser.tabs.query({}) // instead of chrome.tabs.query({})
 
 ### Storage Pattern
 
-Use the predefined storage utilities rather than direct storage API calls:
-```ts
-// Correct
-const settings = await settingsUtils.getSettings();
+Read preferences through the shared storage instance. Its `getSettings()` merges saved preferences with defaults and resolves the UI language when a profile has no saved language.
 
-// Avoid
-const settings = await storage.getItem('settings');
+```ts
+import { settingsUtils } from '~/entrypoints/common/storage';
+
+const settings = await settingsUtils.getSettings();
 ```
 
 ### Type Safety
@@ -162,11 +163,11 @@ Follow the existing Fork → `origin/dev` feature branch → push to your fork �
 
 ### Firefox Differences
 
-Firefox has restricted permissions for privileged URLs:
-- Cannot open `chrome:`, `javascript:`, `data:`, `file:` URLs
-- Cannot open privileged `about:` URLs (e.g., `about:config`)
+Firefox restricts the URLs an extension can pass to [tabs.create()](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/tabs/create).
+
+- The API rejects `chrome:`, `javascript:`, `data:`, local `file:` URLs and privileged pages such as `about:config`. When restoring a snapshot containing `about:newtab`, `restoreSnapshotRecord()` lets the browser create its default new tab by omitting the URL.
 - `tabGroups` permission is optional (requires user grant)
-- `commands` and `favicon` permissions not available
+- The Firefox build omits `commands` and `favicon` from its permissions list. Keyboard shortcuts still go through `browser.commands.onCommand` in `entrypoints/common/commands.ts`.
 
 `isFirefox` in `wxt.config.ts` controls build configuration. Runtime modules use `import.meta.env.FIREFOX` and capability checks in `entrypoints/common/utils/support.ts`; Firefox grouping also requires the optional permission.
 
@@ -237,7 +238,7 @@ See the `.claude/skills/nicetab-dev/references/checklist.md` before changing the
 | `settingsUtils`                    | Preferences and defaults in `local:settings`                                 |
 | `themeUtils` / `stateUtils`        | Theme in `local:theme`; UI/global state in `local:state`                     |
 | `recycleUtils` (`RecycleBinUtils`) | Deleted hierarchy in `local:recycleBin`, plus cleanup state                  |
-| `snapshotUtils`                    | Versioned `local:snapshots`; automatic capture buffer also uses global state |
+| `snapshotUtils`                    | Manual and latest automatic snapshots in `local:snapshots`, scheduled history in `local:scheduledSnapshots`, automatic capture buffer in global state |
 | `syncUtils`                        | Gist configuration, result history, and status                               |
 | `syncWebDAVUtils`                  | WebDAV configuration; its historical key is `local:syncWevDAVConfig`         |
 
@@ -270,7 +271,9 @@ Opening saved tabs/groups uses `tabs.ts` for window selection, URL handling, gro
 
 `entrypoints/common/storage/snapshotUtils.ts` manages versioned snapshots, manual history, legacy migration, and automatic-buffer promotion. `entrypoints/background/handler.ts` captures browser tab/group events with debounce. Real-time buffer capture is event-driven; the auto-save alarm captures scheduled window history.
 
-Scheduled history uses `local:scheduledSnapshots`, separately from manual and latest automatic snapshots. The background serializes capture, focus ordering and retention writes. Deduplication uses browser-session identity and window ID. The options page requests restoration through a runtime message; the background performs it and keeps per-operation state in memory, clearing it in `finally`. Closing, reloading or navigating the options page does not interrupt restoration. Scheduled capture skips those windows until restoration finishes; while a new target window is being created, capture waits for its identity.
+The background serializes scheduled capture, focus ordering and retention writes. Deduplication uses browser-session identity and window ID. Scheduled capture skips windows undergoing restoration and waits for the ID of a newly created target window.
+
+The snapshots page calls `requestSnapshotAction()` to restore a record. The settings page uses the same `snapshotAction` Port to change the history limit. In `entrypoints/background/portMessage.ts` the background validates the sender and request, performs the operation and replies on the Port. A restore reports `success`, `partial` or `failed`. Once started, restoration continues if the page closes, reloads or navigates away. The background clears its per-operation state in `finally`.
 
 On startup, the background turns `snapshotStatus` off, promotes the prior automatic buffer, optionally restores it, and turns capture back on in `finally`. This prevents restore events from immediately overwriting the recovery source. Do not treat snapshots as merely a copy of the saved category tree: they represent open browser windows/tabs.
 
@@ -285,7 +288,7 @@ Component / browser event
 
 - React Context and mitt events stay within one JS context. Shared mitt lives in `entrypoints/common/hooks/global.ts`; Home has `entrypoints/options/home/hooks/homeCustomEvent.ts`.
 - `storage.watch` communicates persisted changes only to registered listeners.
-- `entrypoints/common/utils/runtimeMsg.ts` sends typed messages between extension contexts; `entrypoints/types/runtimeMsg.ts` defines the protocol. The helper always sends to background and does not aggregate processing acknowledgements.
+- `sendRuntimeMessage()` in `entrypoints/common/utils/runtimeMsg.ts` dispatches notifications to the background and target contexts. Its promise returns after dispatch. Callers that need the outcome of an operation use a request with a reply, such as the snapshot Port described above. The message and snapshot request types live in `entrypoints/types/runtimeMsg.ts`.
 - `sendTabMessage` in `tabs.ts` targets content scripts in selected tabs. Restricted pages may lack receivers.
 - `entrypoints/common/components/Root.tsx` provides shared theme/locale/context and handles UI messages. Dashboard reload messages use the existing URL/update mechanism.
 
