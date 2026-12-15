@@ -3,7 +3,7 @@ import { LocaleKey } from './zhCN';
 const enUS: Record<LocaleKey, string> = {
   'home.treeNodeBatch.selectAll': 'Select All',
   'home.treeNodeBatch.mergeTip':
-    'Choose the tab group to keep. Tabs from the other groups listed here will move into it. A locked group or a group in a locked category can only be the target.',
+    'Choose the tab group to keep. Tabs from the other groups listed below will be merged into it. Locked groups and groups in locked categories can only be selected as the target.',
   'home.treeNodeBatch.mergeSkipped': 'Skipped (locked)',
   'home.treeNodeBatch.lockedTip': '{count} locked',
   'home.treeNodeBatch.removeConfirm': 'Remove {count} tab groups?{locked, plural, =0 {} one { # locked tab group will be skipped.} other { # locked tab groups will be skipped.}}',
@@ -63,9 +63,9 @@ const enUS: Record<LocaleKey, string> = {
   'home.tabGroup.addGroupBefore': 'Create Group Before',
   'home.tabGroup.addGroupAfter': 'Create Group After',
   'home.tabGroup.addTab': 'Create Tab',
-  'home.tabGroup.addTab.tagMissing': 'The destination category no longer exists.',
-  'home.tabGroup.addTab.groupMissing': 'The tab group is no longer in its original category.',
-  'home.tabGroup.addTab.saveFailed': 'Could not save the tab. Try again.',
+  'home.tabGroup.addTab.tagMissing': 'The target category no longer exists.',
+  'home.tabGroup.addTab.groupMissing': 'The target tab group is no longer in its original category.',
+  'home.tabGroup.addTab.saveFailed': 'Could not save the tab. Please try again.',
   'home.tabGroup.tabsSortAsc': 'Title Ascending',
   'home.tabGroup.tabsSortDesc': 'Title Descending',
   'home.tabGroup.tabsSortByDomain': 'Sort by Domain',
